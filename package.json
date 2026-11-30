@@ -1,71 +1,138 @@
 {
-  "version": "5.0.0",
+  "name": "@sayyehban/sayyehbantools",
+  "version": "6.0.0",
+  "description": "Comprehensive React UI components, animated CRUD interactions, Shahanshahi & multi-locale date/time utilities, and SayehBan helper tools.",
   "license": "MIT",
-  "main": "dist/index.js",
-  "typings": "dist/index.d.ts",
+  "author": "SayyehBan",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SayyehBan/sayyehbantoolsReact.git"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./mui": {
+      "types": "./dist/mui/index.d.ts",
+      "import": "./dist/mui/index.mjs",
+      "require": "./dist/mui/index.cjs"
+    },
+    "./redux": {
+      "types": "./dist/redux/index.d.ts",
+      "import": "./dist/redux/index.mjs",
+      "require": "./dist/redux/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist",
-    "src"
+    "README.md",
+    "LICENSE"
   ],
+  "sideEffects": false,
   "engines": {
-    "node": ">=10"
+    "node": ">=18"
   },
   "scripts": {
-    "start": "tsdx watch",
-    "build": "tsdx build",
-    "test": "tsdx test --passWithNoTests",
-    "lint": "tsdx lint",
-    "prepare": "tsdx build",
-    "size": "size-limit",
-    "analyze": "size-limit --why",
-    "storybook": "start-storybook -p 6006",
-    "build-storybook": "build-storybook"
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
   },
   "peerDependencies": {
-    "react": ">=18.3.1"
+    "@emotion/cache": ">=11.0.0",
+    "@emotion/react": ">=11.0.0",
+    "@emotion/styled": ">=11.0.0",
+    "@mui/icons-material": ">=5.0.0",
+    "@mui/material": ">=5.0.0",
+    "@reduxjs/toolkit": ">=1.9.0",
+    "formik": ">=2.0.0",
+    "framer-motion": ">=10.0.0",
+    "i18next": ">=21.0.0",
+    "react": ">=18.0.0",
+    "react-country-flag": ">=3.0.0",
+    "react-dom": ">=18.0.0",
+    "react-i18next": ">=12.0.0",
+    "react-router-dom": ">=6.0.0",
+    "react-toastify": ">=9.0.0",
+    "stylis": ">=4.0.0",
+    "stylis-plugin-rtl": ">=2.0.0"
   },
-  "husky": {
-    "hooks": {
-      "pre-commit": "tsdx lint"
-    }
-  },
-  "prettier": {
-    "printWidth": 80,
-    "semi": true,
-    "singleQuote": true,
-    "trailingComma": "es5"
-  },
-  "name": "@sayyehban/sayyehbantools",
-  "author": "SayyehBan",
-  "module": "dist/sayyehbantools.esm.js",
-  "size-limit": [
-    {
-      "path": "dist/sayyehbantools.cjs.production.min.js",
-      "limit": "10 KB"
+  "peerDependenciesMeta": {
+    "@emotion/cache": {
+      "optional": true
     },
-    {
-      "path": "dist/sayyehbantools.esm.js",
-      "limit": "10 KB"
+    "@emotion/react": {
+      "optional": true
+    },
+    "@emotion/styled": {
+      "optional": true
+    },
+    "@mui/icons-material": {
+      "optional": true
+    },
+    "@mui/material": {
+      "optional": true
+    },
+    "@reduxjs/toolkit": {
+      "optional": true
+    },
+    "formik": {
+      "optional": true
+    },
+    "framer-motion": {
+      "optional": true
+    },
+    "i18next": {
+      "optional": true
+    },
+    "react-country-flag": {
+      "optional": true
+    },
+    "react-i18next": {
+      "optional": true
+    },
+    "react-router-dom": {
+      "optional": true
+    },
+    "react-toastify": {
+      "optional": true
+    },
+    "stylis": {
+      "optional": true
+    },
+    "stylis-plugin-rtl": {
+      "optional": true
     }
-  ],
+  },
   "devDependencies": {
-    "@babel/core": "^7.24.7",
-    "@size-limit/preset-small-lib": "^11.1.4",
-    "@storybook/addon-essentials": "^8.1.10",
-    "@storybook/addon-info": "^5.3.21",
-    "@storybook/addon-links": "^8.1.9",
-    "@storybook/addons": "^7.6.17",
-    "@storybook/react": "^8.1.9",
-    "@types/react": "^18.3.3",
-    "@types/react-dom": "^18.3.0",
-    "babel-loader": "^9.1.3",
-    "husky": "^9.0.11",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-is": "^18.3.1",
-    "size-limit": "^11.1.4",
-    "tsdx": "^0.14.1",
-    "tslib": "^2.6.3",
-    "typescript": "^5.4.5"
+    "@emotion/cache": "^11.14.0",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "@reduxjs/toolkit": "^2.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "formik": "^2.4.9",
+    "i18next": "^27.2.10",
+    "react": "^19.3.1",
+    "react-country-flag": "^3.1.0",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
+    "react-router-dom": "^7.18.7",
+    "react-toastify": "^11.2.0",
+    "stylis": "^4.3.6",
+    "stylis-plugin-rtl": "^2.0.2",
+    "tsup": "^9.0.0",
+    "typescript": "^5.8.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }
