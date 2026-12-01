@@ -21,6 +21,7 @@ import {
   formatTime,
   getLocalizedYear,
   getPersianOccasion,
+  fetchCalendarDayBanner,
   isValidNationalCode,
   generateRandomNationalCode,
   generateRoundNationalCode,
@@ -215,5 +216,36 @@ describe('Online Diagnostics & Origin Classification', () => {
     assert.equal(capturedSerilog.length, 1);
     assert.equal(client.isExcludedPath('/diagnostics/api/DiagnosticLogs/BulkMerge'), true);
     client.dispose();
+  });
+
+  it('fetches formatted calendar day banner from API_Calendar with a single call', async () => {
+    const mockFetch = async (url) => {
+      assert.ok(String(url).includes('/api/Calendar/GetDayBanner?languageCode=fa'));
+      return {
+        ok: true,
+        json: async () => ({
+          languageCode: 'fa',
+          countryNameId: 103,
+          calendarType: 'Shahanshahi',
+          formattedDate: '2585/09/25',
+          formattedDateNativeDigits: '۲۵۸۵/۰۹/۲۵',
+          nationalOccasion: 'روز پژوهش و فناوری',
+          globalOccasion: null,
+          isWeeklyHoliday: false,
+          isCeremonialHoliday: false,
+          isHoliday: false,
+          holidayTypeTitle: 'عادی',
+          occasionScopeTitle: 'کشوری',
+          bannerText: 'تاریخ 2585/09/25 روز پژوهش و فناوری',
+          bannerTextNativeDigits: 'تاریخ ۲۵۸۵/۰۹/۲۵ روز پژوهش و فناوری',
+          utcTimestamp: '2026-12-16T00:00:00Z',
+        }),
+      };
+    };
+
+    const banner = await fetchCalendarDayBanner('http://localhost:8098', 'fa', {
+      fetcher: mockFetch,
+    });
+    assert.equal(banner, 'تاریخ 2585/09/25 روز پژوهش و فناوری');
   });
 });

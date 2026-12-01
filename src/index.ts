@@ -77,6 +77,20 @@ export {
   getLocalizedYear,
   type LocalizedDateTimeOptions,
 } from './dateTime/localeDateTime';
+export {
+  fetchCalendarDayBanner,
+  fetchCalendarDayBannerInfo,
+  fetchCalendarDayInfo,
+  fetchCalendarMonth,
+  formatCalendarBannerText,
+  type CalendarOccasionScope,
+  type CalendarHolidayType,
+  type CalendarOccasionItem,
+  type CalendarDayInfo,
+  type CalendarDayBannerData,
+  type CalendarMonthView,
+  type CalendarApiRequestOptions,
+} from './dateTime/calendarApi';
 
 // Math & Calculator
 export { Calculator } from './math/calculator';
@@ -169,10 +183,18 @@ export {
 export { useDebounce } from './hooks/useDebounce';
 export { useLocalStorage } from './hooks/useLocalStorage';
 export { useLocalizedDateTime, useLiveClock } from './hooks/useLocalizedDateTime';
+export {
+  useCalendarDayBanner,
+  type UseCalendarDayBannerResult,
+} from './hooks/useCalendarDayBanner';
 export { useDocumentDirection } from './hooks/useDocumentDirection';
 
 // Pure React Animated Components
 export { Search, type SearchProps } from './components/Search';
+export {
+  CalendarDayBanner,
+  type CalendarDayBannerProps,
+} from './components/CalendarDayBanner';
 export { ensureSayyehBanAnimations } from './components/animations/styles';
 export {
   AnimatedClearField,
