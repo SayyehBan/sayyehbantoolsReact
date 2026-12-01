@@ -135,6 +135,36 @@ export {
   type VersionManagerConfig,
 } from './utilities/versionManager';
 
+// Online Diagnostics, Error/Warning Tracking & Serilog-Compatible Client
+export {
+  DiagnosticEventType,
+  DiagnosticImportanceLevel,
+  SAYYEHBAN_REACT_PACKAGE_NAME,
+  SAYYEHBAN_REACT_PACKAGE_VERSION,
+  createStandardFrontendCodes,
+  classifyDiagnosticOrigin,
+  formatTitleWithOrigin,
+  mergeOriginProperties,
+  packageDiagnosticsBridge,
+  SayehBanDiagnosticsClient,
+  initSayehBanDiagnostics,
+  getSayehBanDiagnostics,
+  shutdownSayehBanDiagnostics,
+  DiagnosticsProvider,
+  DiagnosticsErrorBoundary,
+  useDiagnostics,
+  type DiagnosticOrigin,
+  type DiagnosticLogLevel,
+  type DiagnosticOriginInfo,
+  type DiagnosticLogCaptureItem,
+  type SerilogIngestCaptureItem,
+  type DiagnosticCodeSeedItem,
+  type DiagnosticsClientOptions,
+  type DiagnosticsReporter,
+  type DiagnosticsProviderProps,
+  type DiagnosticsErrorBoundaryProps,
+} from './diagnostics';
+
 // React Hooks
 export { useDebounce } from './hooks/useDebounce';
 export { useLocalStorage } from './hooks/useLocalStorage';

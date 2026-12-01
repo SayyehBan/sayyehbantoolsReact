@@ -1,6 +1,6 @@
 {
   "name": "@sayyehban/sayyehbantools",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "description": "Comprehensive React UI components, animated CRUD interactions, Shahanshahi & multi-locale date/time utilities, and SayehBan helper tools.",
   "license": "MIT",
   "author": "SayyehBan",
@@ -48,6 +48,7 @@
     "@emotion/cache": ">=11.0.0",
     "@emotion/react": ">=11.0.0",
     "@emotion/styled": ">=11.0.0",
+    "@microsoft/signalr": ">=8.0.0",
     "@mui/icons-material": ">=5.0.0",
     "@mui/material": ">=5.0.0",
     "@reduxjs/toolkit": ">=1.9.0",
@@ -71,6 +72,9 @@
       "optional": true
     },
     "@emotion/styled": {
+      "optional": true
+    },
+    "@microsoft/signalr": {
       "optional": true
     },
     "@mui/icons-material": {

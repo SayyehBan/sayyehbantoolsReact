@@ -21,6 +21,7 @@ A comprehensive React 18/19 & TypeScript utility suite featuring:
 - [React Hooks](#react-hooks)
 - [MUI Subpath (`@sayyehban/sayyehbantools/mui`)](#mui-subpath-sayyehbansayyehbantoolsmui)
 - [Redux / RTK Query Subpath (`@sayyehban/sayyehbantools/redux`)](#redux--rtk-query-subpath-sayyehbansayyehbantoolsredux)
+- [Online Diagnostics & Error/Warning Tracking](#online-diagnostics--errorwarning-tracking)
 
 ---
 
@@ -332,6 +333,48 @@ const authSlice = createAuthSlice({
   tokenStorageKey: 'sb_token',
   userStorageKey: 'sb_user',
 });
+```
+
+---
+
+## Online Diagnostics & Error/Warning Tracking
+
+Equivalent to `SayehBanTools.Infrastructure.Diagnostics` in .NET, `@sayyehban/sayyehbantools` provides live batched error, warning, HTTP failure, slow-request, and console/promise/render error reporting to `API_Diagnostics` via SignalR (with automatic HTTP fallback through `APIGateway`), plus automatic origin detection (`Package` vs `HostProject`).
+
+```tsx
+import * as signalR from '@microsoft/signalr';
+import {
+  DiagnosticsProvider,
+  DiagnosticsErrorBoundary,
+  useDiagnostics,
+} from '@sayyehban/sayyehbantools';
+
+export function AppShell() {
+  return (
+    <DiagnosticsProvider
+      options={{
+        serviceName: 'react-api-gateway',
+        applicationName: 'react-api-gateway',
+        errorCodePrefix: 'GWUI',
+        gatewayBaseUrl: () => 'http://localhost:8095',
+        diagnosticsRoutePrefix: 'diagnostics',
+        signalR,
+      }}
+    >
+      <DiagnosticsErrorBoundary>
+        <App />
+      </DiagnosticsErrorBoundary>
+    </DiagnosticsProvider>
+  );
+}
+```
+
+You can also log manually via `useDiagnostics()` or `getSayehBanDiagnostics()`:
+
+```ts
+const diagnostics = useDiagnostics();
+diagnostics?.captureWarning('Slow configuration sync', { moduleName: 'RoutesPage' });
+diagnostics?.captureException(err, { moduleName: 'ServicesForm' });
 ```
 
 ---

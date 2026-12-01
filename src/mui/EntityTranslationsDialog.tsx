@@ -26,6 +26,7 @@ import { useFormik } from 'formik';
 import { useTranslation } from 'react-i18next';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { errorMessage, successMessage } from '../utilities/messages';
+import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
 import { LanguageRecord } from './useLanguages';
 
 export interface TranslationExtraField {
@@ -112,6 +113,12 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         }
         successMessage(res?.message || t('translations_save_success'));
       } catch (err: any) {
+        packageDiagnosticsBridge.reportError(
+          'EntityTranslationsDialog.onSubmit',
+          'TRANSLATIONS_SAVE_ERROR',
+          err?.data?.message || err?.message || 'Failed to save translation',
+          err
+        );
         errorMessage(err?.data?.message || err?.data || t('common_error_network'));
       }
     },

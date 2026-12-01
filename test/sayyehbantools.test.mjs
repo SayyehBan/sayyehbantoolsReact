@@ -38,6 +38,10 @@ import {
   computeSha256Hex,
   isWeakPassword,
   cleanForSql,
+  SayehBanDiagnosticsClient,
+  createStandardFrontendCodes,
+  classifyDiagnosticOrigin,
+  packageDiagnosticsBridge,
 } from '../dist/index.mjs';
 
 describe('Languages & String Extensions', () => {
@@ -142,5 +146,74 @@ describe('Math, Generators, Validators, Utilities', () => {
     const h = await computeSha256Hex('123456');
     assert.equal(h.length, 64);
     assert.equal(await isWeakPassword('123456'), true);
+  });
+});
+
+describe('Online Diagnostics & Origin Classification', () => {
+  it('generates standard frontend diagnostic codes and classifies package vs host origin', () => {
+    const codes = createStandardFrontendCodes('react-api-gateway', 'GWUI', 'fa');
+    assert.ok(codes.some((c) => c.errorCode === 'GWUI_UNHANDLED_ERROR'));
+    assert.ok(codes.some((c) => c.errorCode === 'SBREACT_PKG_ERROR'));
+
+    const hostOrigin = classifyDiagnosticOrigin({
+      error: new Error('Host error\n    at RoutesPage (src/features/routes/RoutesPage.jsx:10:5)'),
+      moduleName: 'RoutesPage',
+    });
+    assert.equal(hostOrigin.errorOrigin, 'HostProject');
+    assert.equal(hostOrigin.isPackageOrigin, false);
+
+    const pkgOrigin = classifyDiagnosticOrigin({
+      error: new Error('Pkg error\n    at node_modules/@sayyehban/sayyehbantools/dist/index.mjs:10:5'),
+      moduleName: 'EntityTranslationsDialog',
+    });
+    assert.equal(pkgOrigin.errorOrigin, 'Package');
+    assert.equal(pkgOrigin.packageName, '@sayyehban/sayyehbantools');
+    assert.equal(pkgOrigin.isPackageOrigin, true);
+  });
+
+  it('queues host and package diagnostic events cleanly in SayehBanDiagnosticsClient', () => {
+    const capturedLogs = [];
+    const capturedSerilog = [];
+    const client = new SayehBanDiagnosticsClient({
+      serviceName: 'react-test-app',
+      errorCodePrefix: 'TESTUI',
+      useSignalR: false,
+      fallbackToHttpWhenSignalRDisconnected: false,
+    });
+
+    const origDiag = client.captureDiagnosticLog.bind(client);
+    const origSerilog = client.captureSerilogEvent.bind(client);
+    client.captureDiagnosticLog = (item) => {
+      capturedLogs.push(item);
+      origDiag(item);
+    };
+    client.captureSerilogEvent = (item) => {
+      capturedSerilog.push(item);
+      origSerilog(item);
+    };
+
+    packageDiagnosticsBridge.registerReporter(client, { serviceName: 'react-test-app' });
+    packageDiagnosticsBridge.reportWarning('TestModule', 'TEST_WARN', 'Internal package warning');
+    client.captureHttpSignal({
+      url: '/api/Routes/GetAll',
+      method: 'GET',
+      statusCode: 500,
+      elapsedMs: 120,
+      errorMessage: 'Server failure',
+    });
+    client.captureHttpSignal({
+      url: '/diagnostics/api/DiagnosticLogs/BulkMerge',
+      method: 'POST',
+      statusCode: 500,
+      elapsedMs: 50,
+    });
+    packageDiagnosticsBridge.unregisterReporter(client);
+
+    assert.equal(capturedLogs.length, 2);
+    assert.equal(capturedLogs[0].errorCode, 'SBREACT_PKG_TEST_WARN');
+    assert.equal(capturedLogs[1].errorCode, 'TESTUI_HTTP_500');
+    assert.equal(capturedSerilog.length, 1);
+    assert.equal(client.isExcludedPath('/diagnostics/api/DiagnosticLogs/BulkMerge'), true);
+    client.dispose();
   });
 });

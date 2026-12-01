@@ -54,3 +54,11 @@ export {
   errorMessage,
   infoMessage,
 } from '../utilities/messages';
+
+export {
+  DiagnosticsProvider,
+  DiagnosticsErrorBoundary,
+  useDiagnostics,
+  type DiagnosticsProviderProps,
+  type DiagnosticsErrorBoundaryProps,
+} from '../diagnostics';

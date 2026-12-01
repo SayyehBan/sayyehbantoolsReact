@@ -1,3 +1,5 @@
+import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
+
 export interface VersionManagerConfig {
   appVersion: string;
   versionStorageKey: string;
@@ -87,7 +89,13 @@ export function createVersionManager(config: VersionManagerConfig) {
         remoteVersion,
         builtAt: (data?.builtAt as string | null) || null,
       };
-    } catch {
+    } catch (err) {
+      packageDiagnosticsBridge.reportWarning(
+        'versionManager.checkRemoteVersionUpdate',
+        'VERSION_CHECK_WARNING',
+        `بررسی نسخه ریموت از مسیر ${manifestUrl} ناموفق بود.`,
+        err
+      );
       return { hasUpdate: false, remoteVersion: appVersion, builtAt: null as string | null };
     }
   }
