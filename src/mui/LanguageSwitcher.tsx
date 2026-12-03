@@ -9,8 +9,8 @@ import {
   SelectChangeEvent,
   Typography,
 } from '@mui/material';
-import ReactCountryFlag from 'react-country-flag';
 import { LanguageRecord } from './useLanguages';
+import { LanguageFlag } from './LanguageFlag';
 
 export interface LanguageSwitcherProps {
   compact?: boolean;
@@ -64,35 +64,16 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
     return <CircularProgress size={22} />;
   }
 
-  const getCountryCode = (region?: string) => {
-    if (!region || !region.includes('-')) return 'UN';
-    return region.split('-')[1].toUpperCase();
-  };
-
-  const renderFlag = (rawLang: LanguageRecord) => {
-    const countryCode = getCountryCode(rawLang.languageCodeRegion);
-    const flagStyle: React.CSSProperties = {
-      width: compact ? 24 : 28,
-      height: compact ? 18 : 21,
-      borderRadius: 4,
-      objectFit: 'cover',
-      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-      flexShrink: 0,
-    };
-
-    if (iranFlagSrc && (countryCode === 'IR' || rawLang.languageCode === 'fa')) {
-      return <img src={iranFlagSrc} alt="Iran" style={flagStyle} />;
-    }
-
-    return (
-      <ReactCountryFlag
-        countryCode={countryCode}
-        svg
-        style={flagStyle}
-        aria-label={rawLang.localizedLanguageNames || rawLang.languageName || rawLang.languageCode}
-      />
-    );
-  };
+  const renderFlag = (rawLang: LanguageRecord) => (
+    <LanguageFlag
+      languageCode={rawLang.languageCode}
+      regionCode={rawLang.languageCodeRegion}
+      iranFlagSrc={iranFlagSrc}
+      width={compact ? 24 : 28}
+      height={compact ? 18 : 21}
+      alt={rawLang.localizedLanguageNames || rawLang.languageName || rawLang.languageCode}
+    />
+  );
 
   const currentLangInfo =
     languages.find((l) => l.languageCode === currentLang) || languages[0];

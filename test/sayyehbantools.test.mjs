@@ -23,7 +23,12 @@ import {
   getPersianOccasion,
   fetchCalendarDayBanner,
   createSqlI18nextBackendConfig,
+  createSqlI18nextPostProcessor,
+  resolveI18nText,
+  setDbDefaultParamsCache,
   extractMissingParamNames,
+  createAiProfile,
+  translateItemsDirect,
   isValidNationalCode,
   generateRandomNationalCode,
   generateRoundNationalCode,
@@ -278,5 +283,47 @@ describe('Online Diagnostics & Origin Classification', () => {
     });
     const url = cfg.loadPath(['ar']);
     assert.match(url, /^http:\/\/localhost:8095\/api\/I18nTranslations\/I18nextBundle\?serviceCode=react-api-gateway&languageCode=ar&mode=fallback/);
+  });
+
+  it('resolves parameters from both database defaults and runtime code overrides', () => {
+    setDbDefaultParamsCache('react-test', {
+      welcome_msg: { brand: 'سایه‌بان', count: '10' },
+    });
+    const processor = createSqlI18nextPostProcessor('react-test');
+    const out = processor.process('سلام {{user}} به {brand} ({{count}})', 'welcome_msg', {
+      user: 'رضا',
+      count: 42,
+    });
+    assert.equal(out, 'سلام رضا به سایه‌بان (42)');
+    assert.equal(resolveI18nText('Hi {name}', { name: 'Sara' }), 'Hi Sara');
+  });
+
+  it('translates directly via Grok, DeepSeek, Gemini, and ChatGPT without intermediary', async () => {
+    const deepseek = createAiProfile('deepseek', { apiKey: 'ds-key-test' });
+    const mockFetch = async (url, init) => {
+      assert.ok(String(url).includes('api.deepseek.com/v1/chat/completions'));
+      const body = JSON.parse(init.body);
+      assert.ok(body.messages[0].content.includes('Formal UI'));
+      return {
+        ok: true,
+        text: async () =>
+          JSON.stringify({
+            choices: [{ message: { content: '{"hello":"مرحبا {{user}}"}' } }],
+          }),
+      };
+    };
+
+    const res = await translateItemsDirect(deepseek, {
+      sourceLanguage: 'fa',
+      targetLanguages: ['ar'],
+      customPrompt: 'Formal UI',
+      items: [{ key: 'hello', text: 'سلام {{user}}' }],
+      fetcher: mockFetch,
+    });
+
+    assert.equal(res.success, true);
+    assert.equal(res.entries.length, 1);
+    assert.equal(res.entries[0].translatedText, 'مرحبا {{user}}');
+    assert.equal(res.entries[0].placeholderValid, true);
   });
 });

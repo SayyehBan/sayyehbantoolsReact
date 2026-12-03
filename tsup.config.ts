@@ -13,6 +13,9 @@ export default defineConfig({
   clean: true,
   treeshake: true,
   target: 'es2020',
+  loader: {
+    '.svg': 'dataurl',
+  },
   outExtension({ format }) {
     return {
       js: format === 'esm' ? '.mjs' : '.cjs',

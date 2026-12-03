@@ -1,0 +1,980 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Fab,
+  FormControl,
+  Grid,
+  IconButton,
+  InputLabel,
+  LinearProgress,
+  ListItemText,
+  MenuItem,
+  OutlinedInput,
+  Paper,
+  Select,
+  Stack,
+  Tab,
+  Tabs,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material';
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
+import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
+import KeyRoundedIcon from '@mui/icons-material/KeyRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
+import {
+  AI_PROVIDER_PRESETS,
+  AiAgentProfile,
+  AiProviderType,
+  AiTranslatedEntryResult,
+  AiTranslationInputItem,
+  DEFAULT_AI_PROFILES_STORAGE_KEY,
+  createAiProfile,
+  loadAiProfiles,
+  resolveItemSourceText,
+  saveAiProfiles,
+  testAiConnection,
+  translateItemsDirect,
+} from '../ai/aiTranslationClient';
+import { SUPPORTED_LANGUAGES_FALLBACK } from '../languages/supportedLanguages';
+import { normalizeLanguageCode } from '../languages/validateLanguage';
+import { LanguageRecord } from './useLanguages';
+import { LanguageFlag } from './LanguageFlag';
+import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
+
+export interface AiTranslationAgentProps {
+  /** 'floating' adds a FAB + dialog anywhere on the site; 'dialog' is controlled; 'inline' embeds directly */
+  variant?: 'floating' | 'dialog' | 'inline';
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onClose?: () => void;
+  /** Existing language codes available in the project */
+  languages?: readonly LanguageRecord[];
+  /** Current active language in the UI or studio — becomes the default source language */
+  activeLanguage?: string;
+  /** Optional items from a table/grid/page for single or multi-item selection */
+  items?: AiTranslationInputItem[];
+  /** Keys pre-selected when opening from a table/grid */
+  preselectedKeys?: string[];
+  /** Storage key in localStorage for the user's personal AI accounts */
+  storageKey?: string;
+  /** Callback to save all translated entries at once according to existing language codes */
+  onSaveTranslations?: (
+    entries: AiTranslatedEntryResult[],
+    context: {
+      sourceLanguage: string;
+      targetLanguages: string[];
+      providerType: AiProviderType;
+      modelName: string;
+    }
+  ) => Promise<void | { savedCount?: number; message?: string }>;
+  title?: string;
+  fabLabel?: string;
+  fabBottom?: number;
+  iranFlagSrc?: string;
+}
+
+const PROVIDER_ORDER: AiProviderType[] = ['gemini', 'openai', 'grok', 'deepseek', 'custom'];
+const TOP_TARGET_LANGS = ['fa', 'en', 'ar', 'tr', 'de', 'fr', 'es', 'ru', 'zh', 'ja'];
+
+export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
+  variant = 'floating',
+  open: controlledOpen,
+  onOpenChange,
+  onClose,
+  languages,
+  activeLanguage = 'fa',
+  items = [],
+  preselectedKeys,
+  storageKey = DEFAULT_AI_PROFILES_STORAGE_KEY,
+  onSaveTranslations,
+  title = 'دستیار مستقیم ترجمه هوشمند (AI Agent)',
+  fabLabel = 'AI مترجم مستقیم',
+  fabBottom = 24,
+  iranFlagSrc,
+}) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+    if (!next) onClose?.();
+  };
+
+  const resolvedLanguages = useMemo<readonly LanguageRecord[]>(() => {
+    if (Array.isArray(languages) && languages.length > 0) return languages;
+    return SUPPORTED_LANGUAGES_FALLBACK;
+  }, [languages]);
+
+  const normalizedActiveLang = normalizeLanguageCode(activeLanguage || 'fa');
+
+  // Personal AI profiles stored locally per user
+  const [profiles, setProfiles] = useState<AiAgentProfile[]>(() => loadAiProfiles(storageKey));
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(() => {
+    const loaded = loadAiProfiles(storageKey);
+    return loaded.find((p) => p.isDefault)?.id || loaded[0]?.id || '';
+  });
+  const [showAccountPanel, setShowAccountPanel] = useState(() => loadAiProfiles(storageKey).length === 0);
+  const [editingProfile, setEditingProfile] = useState<AiAgentProfile>(() =>
+    createAiProfile('gemini', { isDefault: true })
+  );
+  const [testingConn, setTestingConn] = useState(false);
+
+  // Translation state
+  const [sourceLang, setSourceLang] = useState<string>(normalizedActiveLang);
+  const [sourceOverridden, setSourceOverridden] = useState(false);
+  const [targetLangs, setTargetLangs] = useState<string[]>(() =>
+    ['fa', 'en', 'ar', 'tr'].filter((c) => c !== normalizedActiveLang)
+  );
+  const [langSearch, setLangSearch] = useState('');
+  const [customPrompt, setCustomPrompt] = useState('');
+  const [inputMode, setInputMode] = useState<number>(() => (items.length > 0 ? 0 : 1));
+  const [itemSearch, setItemSearch] = useState('');
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [manualText, setManualText] = useState(
+    'welcome_msg=خوش آمدید {{name}}\nsave_changes=ذخیره تغییرات'
+  );
+
+  // Results & progress
+  const [translating, setTranslating] = useState(false);
+  const [progressPct, setProgressPct] = useState(0);
+  const [savingAll, setSavingAll] = useState(false);
+  const [results, setResults] = useState<AiTranslatedEntryResult[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
+
+  // Automatically follow whichever language the user is currently on
+  useEffect(() => {
+    if (!sourceOverridden) {
+      setSourceLang(normalizedActiveLang);
+      setTargetLangs((prev) => prev.filter((c) => c !== normalizedActiveLang));
+    }
+  }, [normalizedActiveLang, sourceOverridden]);
+
+  // Sync preselected keys or items changes
+  useEffect(() => {
+    if (items.length > 0) {
+      setInputMode(0);
+      if (preselectedKeys && preselectedKeys.length > 0) {
+        setSelectedKeys(preselectedKeys);
+      } else if (selectedKeys.length === 0) {
+        setSelectedKeys(items.slice(0, 10).map((i) => i.key));
+      }
+    }
+  }, [items, preselectedKeys]);
+
+  const activeProfile = useMemo(
+    () =>
+      profiles.find((p) => p.id === selectedProfileId) ||
+      profiles.find((p) => p.isDefault) ||
+      profiles[0] ||
+      null,
+    [profiles, selectedProfileId]
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = itemSearch.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((it) => {
+      const resolved = resolveItemSourceText(it, sourceLang).toLowerCase();
+      return (
+        it.key.toLowerCase().includes(q) ||
+        resolved.includes(q) ||
+        (it.category || '').toLowerCase().includes(q)
+      );
+    });
+  }, [items, itemSearch, sourceLang]);
+
+  const filteredTargetLanguages = useMemo(() => {
+    const q = langSearch.trim().toLowerCase();
+    return resolvedLanguages.filter((l) => {
+      if (l.languageCode.toLowerCase() === sourceLang) return false;
+      if (!q) return true;
+      return (
+        l.languageCode.toLowerCase().includes(q) ||
+        (l.localizedLanguageNames || '').toLowerCase().includes(q) ||
+        (l.languageName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [resolvedLanguages, sourceLang, langSearch]);
+
+  const persistProfiles = (next: AiAgentProfile[]) => {
+    setProfiles(next);
+    saveAiProfiles(next, storageKey);
+  };
+
+  const handleApplyPreset = (pt: AiProviderType) => {
+    const preset = AI_PROVIDER_PRESETS[pt];
+    setEditingProfile((prev) => ({
+      ...prev,
+      providerType: pt,
+      displayName: preset.label,
+      baseUrl: preset.defaultBaseUrl,
+      modelName: preset.defaultModel,
+      authMode: preset.defaultAuthMode,
+    }));
+  };
+
+  const handleSaveProfile = () => {
+    if (!editingProfile.apiKey.trim()) {
+      errorMessage('وارد کردن API Key یا Token الزامی است.');
+      return;
+    }
+    const clean: AiAgentProfile = {
+      ...editingProfile,
+      apiKey: editingProfile.apiKey.trim(),
+      baseUrl: editingProfile.baseUrl.trim(),
+      modelName: editingProfile.modelName.trim(),
+      displayName: editingProfile.displayName.trim() || AI_PROVIDER_PRESETS[editingProfile.providerType].label,
+    };
+
+    let next = profiles.some((p) => p.id === clean.id)
+      ? profiles.map((p) => (p.id === clean.id ? clean : p))
+      : [...profiles, clean];
+
+    if (clean.isDefault || next.length === 1) {
+      next = next.map((p) => ({ ...p, isDefault: p.id === clean.id }));
+    }
+
+    persistProfiles(next);
+    setSelectedProfileId(clean.id);
+    setShowAccountPanel(false);
+    successMessage('اکانت هوش مصنوعی با موفقیت در مرورگر شما ذخیره شد.');
+  };
+
+  const handleDeleteProfile = (id: string) => {
+    const next = profiles.filter((p) => p.id !== id);
+    persistProfiles(next);
+    if (selectedProfileId === id) {
+      setSelectedProfileId(next[0]?.id || '');
+    }
+  };
+
+  const handleTestProfile = async (prof: AiAgentProfile) => {
+    setTestingConn(true);
+    const res = await testAiConnection(prof);
+    setTestingConn(false);
+
+    const updated = profiles.map((p) =>
+      p.id === prof.id
+        ? { ...p, lastStatus: res.message, lastTestedAt: new Date().toISOString() }
+        : p
+    );
+    if (profiles.some((p) => p.id === prof.id)) {
+      persistProfiles(updated);
+    }
+
+    if (res.success) successMessage(`${res.message} (${res.latencyMs}ms)`);
+    else errorMessage(res.message);
+  };
+
+  const buildInputItems = (): AiTranslationInputItem[] => {
+    if (inputMode === 0 && items.length > 0) {
+      const selectedSet = new Set(selectedKeys);
+      return items
+        .filter((it) => selectedSet.has(it.key))
+        .map((it) => ({
+          ...it,
+          text: resolveItemSourceText(it, sourceLang),
+        }));
+    }
+
+    return manualText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line, idx) => {
+        const eq = line.indexOf('=');
+        const key = eq > 0 ? line.slice(0, eq).trim() : `item_${idx + 1}`;
+        const text = eq > 0 ? line.slice(eq + 1).trim() : line;
+        return {
+          key,
+          text,
+          defaultFa: sourceLang === 'fa' ? text : undefined,
+          defaultEn: sourceLang === 'en' ? text : undefined,
+          textByLang: { [sourceLang]: text },
+        };
+      });
+  };
+
+  const handleTranslate = async () => {
+    const profileToUse = activeProfile || (editingProfile.apiKey.trim() ? editingProfile : null);
+    if (!profileToUse || !profileToUse.apiKey.trim()) {
+      setShowAccountPanel(true);
+      warningMessage('ابتدا یکی از سرویس‌های هوش مصنوعی (Gemini / ChatGPT / Grok / DeepSeek) را با کلید شخصی خود متصل کنید.');
+      return;
+    }
+
+    const inputItems = buildInputItems();
+    if (inputItems.length === 0) {
+      warningMessage('حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.');
+      return;
+    }
+    if (targetLangs.length === 0) {
+      warningMessage('حداقل یک زبان مقصد انتخاب کنید.');
+      return;
+    }
+
+    setTranslating(true);
+    setProgressPct(5);
+    setWarnings([]);
+
+    try {
+      const out = await translateItemsDirect(profileToUse, {
+        sourceLanguage: sourceLang,
+        targetLanguages: targetLangs,
+        items: inputItems,
+        customPrompt,
+        onProgress: ({ completedSteps, totalSteps }) => {
+          setProgressPct(Math.round((completedSteps / Math.max(1, totalSteps)) * 100));
+        },
+      });
+      setResults(out.entries);
+      setWarnings(out.warnings);
+      if (out.entries.length > 0) {
+        successMessage(`${out.entries.length} ترجمه مستقیم توسط ${AI_PROVIDER_PRESETS[out.providerType].shortLabel} آماده شد.`);
+      } else {
+        warningMessage('هیچ ترجمه‌ای تولید نشد. جزئیات هشدارها را بررسی کنید.');
+      }
+    } catch (err: any) {
+      errorMessage(err?.message || 'خطا در ترجمه مستقیم هوش مصنوعی.');
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleEditResultText = (idx: number, nextText: string) => {
+    setResults((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, translatedText: nextText } : row))
+    );
+  };
+
+  const handleSaveAllAtOnce = async () => {
+    if (results.length === 0) return;
+    if (!onSaveTranslations) {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(JSON.stringify(results, null, 2));
+        successMessage('خروجی ترجمه‌ها در کلیپ‌بورد کپی شد (ذخیره‌ساز سفارشی برای این صفحه تعریف نشده است).');
+      }
+      return;
+    }
+
+    const prof = activeProfile || editingProfile;
+    setSavingAll(true);
+    try {
+      const resp = await onSaveTranslations(results, {
+        sourceLanguage: sourceLang,
+        targetLanguages: targetLangs,
+        providerType: prof.providerType,
+        modelName: prof.modelName,
+      });
+      const msg =
+        (resp && typeof resp === 'object' && resp.message) ||
+        `همه ${results.length} ترجمه با موفقیت به‌صورت یک‌جا ذخیره شدند.`;
+      successMessage(msg);
+    } catch (err: any) {
+      errorMessage(err?.message || 'خطا در ذخیره یک‌جای ترجمه‌ها.');
+    } finally {
+      setSavingAll(false);
+    }
+  };
+
+  const agentBody = (
+    <Stack spacing={2.25}>
+      {/* Active Account Bar */}
+      <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 2 }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1.5}
+          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+            <KeyRoundedIcon color="primary" fontSize="small" />
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              اتصال مستقیم (بدون واسط) با اکانت شخصی:
+            </Typography>
+            {profiles.length > 0 ? (
+              <FormControl size="small" sx={{ minWidth: 230 }}>
+                <Select
+                  value={selectedProfileId}
+                  onChange={(e) => setSelectedProfileId(e.target.value)}
+                >
+                  {profiles.map((p) => (
+                    <MenuItem key={p.id} value={p.id}>
+                      {AI_PROVIDER_PRESETS[p.providerType]?.shortLabel || p.providerType} — {p.modelName}
+                      {p.accountLabel ? ` (${p.accountLabel})` : ''}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            ) : (
+              <Chip size="small" color="warning" label="هنوز اکانتی متصل نشده است" />
+            )}
+          </Stack>
+
+          <Stack direction="row" spacing={1}>
+            {activeProfile && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<ScienceRoundedIcon />}
+                onClick={() => handleTestProfile(activeProfile)}
+                disabled={testingConn}
+              >
+                تست اتصال
+              </Button>
+            )}
+            <Button
+              size="small"
+              variant={showAccountPanel ? 'contained' : 'outlined'}
+              startIcon={profiles.length === 0 ? <AddRoundedIcon /> : <SettingsRoundedIcon />}
+              onClick={() => setShowAccountPanel((s) => !s)}
+            >
+              {showAccountPanel ? 'بستن تنظیمات اکانت' : 'مدیریت / افزودن اکانت'}
+            </Button>
+          </Stack>
+        </Stack>
+
+        <Collapse in={showAccountPanel}>
+          <Divider sx={{ my: 1.75 }} />
+          <Stack spacing={1.5}>
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+              {PROVIDER_ORDER.map((pt) => (
+                <Chip
+                  key={pt}
+                  clickable
+                  color={editingProfile.providerType === pt ? 'primary' : 'default'}
+                  label={AI_PROVIDER_PRESETS[pt].label}
+                  onClick={() => handleApplyPreset(pt)}
+                />
+              ))}
+            </Stack>
+
+            <Grid container spacing={1.5}>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="برچسب اکانت / ایمیل (اختیاری)"
+                  value={editingProfile.accountLabel || ''}
+                  onChange={(e) => setEditingProfile((f) => ({ ...f, accountLabel: e.target.value }))}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="مدل (مثلاً grok-3-mini, gemini-2.5-flash)"
+                  value={editingProfile.modelName}
+                  onChange={(e) => setEditingProfile((f) => ({ ...f, modelName: e.target.value }))}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  type="password"
+                  label={`API Key / Token (${AI_PROVIDER_PRESETS[editingProfile.providerType].keyHint})`}
+                  value={editingProfile.apiKey}
+                  onChange={(e) => setEditingProfile((f) => ({ ...f, apiKey: e.target.value }))}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="Base URL"
+                  value={editingProfile.baseUrl}
+                  onChange={(e) => setEditingProfile((f) => ({ ...f, baseUrl: e.target.value }))}
+                />
+              </Grid>
+            </Grid>
+
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<SaveRoundedIcon />}
+                onClick={handleSaveProfile}
+              >
+                ذخیره اکانت در مرورگر
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<ScienceRoundedIcon />}
+                onClick={() => handleTestProfile(editingProfile)}
+                disabled={testingConn || !editingProfile.apiKey.trim()}
+              >
+                تست مستقیم
+              </Button>
+              {profiles.map((p) => (
+                <Chip
+                  key={p.id}
+                  size="small"
+                  variant={p.id === selectedProfileId ? 'filled' : 'outlined'}
+                  color={p.id === selectedProfileId ? 'primary' : 'default'}
+                  label={`${AI_PROVIDER_PRESETS[p.providerType]?.shortLabel || p.providerType}: ${p.accountLabel || p.modelName}`}
+                  onClick={() => {
+                    setSelectedProfileId(p.id);
+                    setEditingProfile(p);
+                  }}
+                  onDelete={() => handleDeleteProfile(p.id)}
+                  deleteIcon={<DeleteOutlineRoundedIcon />}
+                />
+              ))}
+            </Stack>
+          </Stack>
+        </Collapse>
+      </Paper>
+
+      {/* Source Language (Default = Current Active Language) & Target Languages */}
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 12, md: 4 }}>
+          <FormControl size="small" fullWidth>
+            <InputLabel>زبان مبدأ پیش‌فرض (زبان فعلی)</InputLabel>
+            <Select
+              label="زبان مبدأ پیش‌فرض (زبان فعلی)"
+              value={sourceLang}
+              onChange={(e) => {
+                const next = normalizeLanguageCode(e.target.value);
+                setSourceLang(next);
+                setSourceOverridden(true);
+                setTargetLangs((prev) => prev.filter((c) => c !== next));
+              }}
+              renderValue={(val) => {
+                const found = resolvedLanguages.find((l) => l.languageCode === val);
+                return (
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <LanguageFlag
+                      languageCode={val}
+                      regionCode={found?.languageCodeRegion}
+                      iranFlagSrc={iranFlagSrc}
+                      width={20}
+                      height={15}
+                    />
+                    <span>
+                      {val} — {found?.localizedLanguageNames || found?.languageName || val}
+                    </span>
+                  </Stack>
+                );
+              }}
+            >
+              {resolvedLanguages.map((l) => (
+                <MenuItem key={l.languageCode} value={l.languageCode}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <LanguageFlag
+                      languageCode={l.languageCode}
+                      regionCode={l.languageCodeRegion}
+                      iranFlagSrc={iranFlagSrc}
+                      width={20}
+                      height={15}
+                    />
+                    <span>
+                      {l.languageCode} — {l.localizedLanguageNames || l.languageName}
+                    </span>
+                  </Stack>
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Grid>
+
+        <Grid size={{ xs: 12, md: 8 }}>
+          <Stack spacing={1}>
+            <FormControl size="small" fullWidth>
+              <InputLabel>زبان‌های مقصد (کدهای زبان موجود)</InputLabel>
+              <Select
+                multiple
+                input={<OutlinedInput label="زبان‌های مقصد (کدهای زبان موجود)" />}
+                value={targetLangs}
+                onChange={(e) =>
+                  setTargetLangs(
+                    typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value
+                  )
+                }
+                MenuProps={{ slotProps: { paper: { sx: { maxHeight: 360 } } } }}
+                renderValue={(selected) => (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                    {selected.slice(0, 12).map((code) => (
+                      <Chip
+                        key={code}
+                        size="small"
+                        icon={<LanguageFlag languageCode={code} iranFlagSrc={iranFlagSrc} width={16} height={12} />}
+                        label={code}
+                      />
+                    ))}
+                    {selected.length > 12 && (
+                      <Chip size="small" label={`+${selected.length - 12}`} color="primary" />
+                    )}
+                  </Box>
+                )}
+              >
+                <Box sx={{ px: 2, py: 1, position: 'sticky', top: 0, bgcolor: 'background.paper', zIndex: 1 }}>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    placeholder="جستجوی کد یا نام زبان..."
+                    value={langSearch}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    onChange={(e) => setLangSearch(e.target.value)}
+                  />
+                </Box>
+                {filteredTargetLanguages.map((l) => (
+                  <MenuItem key={l.languageCode} value={l.languageCode}>
+                    <Checkbox checked={targetLangs.includes(l.languageCode)} />
+                    <LanguageFlag
+                      languageCode={l.languageCode}
+                      regionCode={l.languageCodeRegion}
+                      iranFlagSrc={iranFlagSrc}
+                      width={20}
+                      height={15}
+                      style={{ marginInlineEnd: 8 }}
+                    />
+                    <ListItemText
+                      primary={`${l.languageCode} — ${l.localizedLanguageNames || l.languageName || ''}`}
+                    />
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() =>
+                  setTargetLangs(
+                    TOP_TARGET_LANGS.filter(
+                      (c) =>
+                        c !== sourceLang &&
+                        resolvedLanguages.some((l) => l.languageCode === c)
+                    )
+                  )
+                }
+              >
+                ۱۰ زبان پرتکرار
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() =>
+                  setTargetLangs(
+                    resolvedLanguages
+                      .map((l) => l.languageCode)
+                      .filter((c) => c !== sourceLang)
+                  )
+                }
+              >
+                همه زبان‌های موجود ({Math.max(0, resolvedLanguages.length - 1)})
+              </Button>
+              <Button size="small" color="inherit" onClick={() => setTargetLangs([])}>
+                پاک کردن انتخاب
+              </Button>
+            </Stack>
+          </Stack>
+        </Grid>
+      </Grid>
+
+      {/* Item Selection (Single / Multi) or Free Text */}
+      <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 2 }}>
+        <Tabs value={inputMode} onChange={(_e, v) => setInputMode(v)} sx={{ mb: 1.5 }}>
+          <Tab label={`انتخاب از آیتم‌های صفحه (${items.length})`} disabled={items.length === 0} />
+          <Tab label="متن آزاد (تکی یا چندخطی key=text)" />
+        </Tabs>
+
+        {inputMode === 0 && items.length > 0 ? (
+          <Stack spacing={1.25}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+            >
+              <TextField
+                size="small"
+                placeholder="جستجو در کلیدها یا متن مبدأ..."
+                value={itemSearch}
+                onChange={(e) => setItemSearch(e.target.value)}
+                sx={{ minWidth: 260 }}
+              />
+              <Stack direction="row" spacing={1}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setSelectedKeys(filteredItems.map((i) => i.key))}
+                >
+                  انتخاب همه ({filteredItems.length})
+                </Button>
+                <Button size="small" color="inherit" onClick={() => setSelectedKeys([])}>
+                  لغو انتخاب ({selectedKeys.length})
+                </Button>
+              </Stack>
+            </Stack>
+
+            <TableContainer sx={{ maxHeight: 220, border: (th) => `1px solid ${th.palette.divider}`, borderRadius: 1.5 }}>
+              <Table size="small" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        checked={
+                          filteredItems.length > 0 &&
+                          filteredItems.every((it) => selectedKeys.includes(it.key))
+                        }
+                        indeterminate={
+                          selectedKeys.length > 0 &&
+                          !filteredItems.every((it) => selectedKeys.includes(it.key))
+                        }
+                        onChange={(e) =>
+                          setSelectedKeys(e.target.checked ? filteredItems.map((i) => i.key) : [])
+                        }
+                      />
+                    </TableCell>
+                    <TableCell>کلید / عنوان</TableCell>
+                    <TableCell>متن پیش‌فرض ({sourceLang})</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredItems.map((it) => {
+                    const checked = selectedKeys.includes(it.key);
+                    const previewText = resolveItemSourceText(it, sourceLang);
+                    return (
+                      <TableRow
+                        key={it.key}
+                        hover
+                        selected={checked}
+                        sx={{ cursor: 'pointer' }}
+                        onClick={() =>
+                          setSelectedKeys((prev) =>
+                            checked ? prev.filter((k) => k !== it.key) : [...prev, it.key]
+                          )
+                        }
+                      >
+                        <TableCell padding="checkbox">
+                          <Checkbox checked={checked} />
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
+                          {it.key}
+                        </TableCell>
+                        <TableCell>{previewText}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Stack>
+        ) : (
+          <TextField
+            fullWidth
+            multiline
+            minRows={3}
+            label={`متن مبدأ (${sourceLang}) — تک‌خط یا چند خط به شکل key=متن (بدون پرامت هم خودکار تشخیص می‌دهد)`}
+            value={manualText}
+            onChange={(e) => setManualText(e.target.value)}
+          />
+        )}
+      </Paper>
+
+      {/* Optional Custom Prompt */}
+      <TextField
+        size="small"
+        fullWidth
+        multiline
+        minRows={2}
+        label="پرامت دلخواه (اختیاری)"
+        placeholder="اگر خالی بگذارید، Agent به‌صورت خودکار متن زبان مبدأ را با حفظ {{پارامترها}} بدون توضیح اضافه به زبان‌های مقصد ترجمه می‌کند..."
+        value={customPrompt}
+        onChange={(e) => setCustomPrompt(e.target.value)}
+      />
+
+      {/* Translate Action */}
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+        <Button
+          variant="contained"
+          size="large"
+          startIcon={<PlayArrowRoundedIcon />}
+          onClick={handleTranslate}
+          disabled={translating}
+        >
+          {translating ? 'در حال ترجمه مستقیم...' : 'شروع ترجمه هوشمند'}
+        </Button>
+
+        {results.length > 0 && (
+          <Button
+            variant="contained"
+            color="success"
+            size="large"
+            startIcon={<SaveRoundedIcon />}
+            onClick={handleSaveAllAtOnce}
+            disabled={savingAll}
+          >
+            {savingAll
+              ? 'در حال ذخیره یک‌جا...'
+              : `ذخیره یک‌جا برحسب کدهای زبان (${results.length})`}
+          </Button>
+        )}
+      </Stack>
+
+      {translating && <LinearProgress variant="determinate" value={progressPct} />}
+
+      {warnings.length > 0 && (
+        <Alert severity="warning" icon={<WarningAmberRoundedIcon />}>
+          {warnings.slice(0, 5).map((w, i) => (
+            <div key={i}>{w}</div>
+          ))}
+        </Alert>
+      )}
+
+      {results.length > 0 && (
+        <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 300 }}>
+          <Table size="small" stickyHeader>
+            <TableHead>
+              <TableRow>
+                <TableCell>کلید</TableCell>
+                <TableCell>زبان</TableCell>
+                <TableCell>متن مبدأ ({sourceLang})</TableCell>
+                <TableCell>ترجمه تولیدشده (قابل ویرایش)</TableCell>
+                <TableCell align="center">پارامترها</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {results.map((row, idx) => (
+                <TableRow key={`${row.key}_${row.languageCode}_${idx}`}>
+                  <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{row.key}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      icon={
+                        <LanguageFlag
+                          languageCode={row.languageCode}
+                          iranFlagSrc={iranFlagSrc}
+                          width={16}
+                          height={12}
+                        />
+                      }
+                      label={row.languageCode}
+                      variant="outlined"
+                    />
+                  </TableCell>
+                  <TableCell sx={{ maxWidth: 200 }}>{row.sourceText}</TableCell>
+                  <TableCell sx={{ minWidth: 240 }}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      value={row.translatedText}
+                      onChange={(e) => handleEditResultText(idx, e.target.value)}
+                    />
+                  </TableCell>
+                  <TableCell align="center">
+                    <Chip
+                      size="small"
+                      icon={row.placeholderValid ? <CheckCircleRoundedIcon /> : <WarningAmberRoundedIcon />}
+                      color={row.placeholderValid ? 'success' : 'error'}
+                      label={row.placeholderValid ? 'سالم' : 'ناقص'}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </Stack>
+  );
+
+  if (variant === 'inline') {
+    return (
+      <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
+          <AutoAwesomeRoundedIcon color="primary" />
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
+            {title}
+          </Typography>
+        </Stack>
+        {agentBody}
+      </Paper>
+    );
+  }
+
+  return (
+    <>
+      {variant === 'floating' && (
+        <Tooltip title={fabLabel}>
+          <Fab
+            color="primary"
+            variant="extended"
+            onClick={() => setOpen(true)}
+            sx={{
+              position: 'fixed',
+              bottom: fabBottom,
+              insetInlineEnd: 24,
+              zIndex: (th) => th.zIndex.modal - 10,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+              gap: 1,
+            }}
+          >
+            <AutoAwesomeRoundedIcon />
+            <span>{fabLabel}</span>
+          </Fab>
+        </Tooltip>
+      )}
+
+      <Dialog open={isOpen} onClose={() => setOpen(false)} maxWidth="lg" fullWidth>
+        <DialogTitle>
+          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <AutoAwesomeRoundedIcon color="primary" />
+              <span>{title}</span>
+            </Stack>
+            <IconButton size="small" onClick={() => setOpen(false)}>
+              <CloseRoundedIcon />
+            </IconButton>
+          </Stack>
+        </DialogTitle>
+        <DialogContent dividers>{agentBody}</DialogContent>
+        <DialogActions sx={{ px: 3, py: 1.5 }}>
+          <Button onClick={() => setOpen(false)}>بستن</Button>
+          {results.length > 0 && (
+            <Button
+              variant="contained"
+              color="success"
+              startIcon={<SaveRoundedIcon />}
+              onClick={handleSaveAllAtOnce}
+              disabled={savingAll}
+            >
+              ذخیره یک‌جا ({results.length})
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+};
+
+export default AiTranslationAgent;

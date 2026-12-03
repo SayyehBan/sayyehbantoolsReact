@@ -1,0 +1,451 @@
+import { extractI18nPlaceholders } from '../i18n/sqlI18next';
+
+export type AiProviderType = 'gemini' | 'openai' | 'grok' | 'deepseek' | 'custom';
+export type AiAuthMode = 'ApiKey' | 'BearerToken';
+
+export interface AiProviderPreset {
+  type: AiProviderType;
+  label: string;
+  shortLabel: string;
+  defaultBaseUrl: string;
+  defaultModel: string;
+  suggestedModels: string[];
+  defaultAuthMode: AiAuthMode;
+  keyHint: string;
+}
+
+export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
+  gemini: {
+    type: 'gemini',
+    label: 'Google Gemini',
+    shortLabel: 'Gemini',
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-2.5-flash',
+    suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    defaultAuthMode: 'ApiKey',
+    keyHint: 'AIza...',
+  },
+  openai: {
+    type: 'openai',
+    label: 'OpenAI ChatGPT',
+    shortLabel: 'ChatGPT',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    suggestedModels: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
+    defaultAuthMode: 'BearerToken',
+    keyHint: 'sk-...',
+  },
+  grok: {
+    type: 'grok',
+    label: 'xAI Grok',
+    shortLabel: 'Grok',
+    defaultBaseUrl: 'https://api.x.ai/v1',
+    defaultModel: 'grok-3-mini',
+    suggestedModels: ['grok-3-mini', 'grok-3', 'grok-2-latest'],
+    defaultAuthMode: 'BearerToken',
+    keyHint: 'xai-...',
+  },
+  deepseek: {
+    type: 'deepseek',
+    label: 'DeepSeek',
+    shortLabel: 'DeepSeek',
+    defaultBaseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    suggestedModels: ['deepseek-chat', 'deepseek-reasoner'],
+    defaultAuthMode: 'BearerToken',
+    keyHint: 'sk-...',
+  },
+  custom: {
+    type: 'custom',
+    label: 'Custom OpenAI-Compatible',
+    shortLabel: 'Custom',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    suggestedModels: ['gpt-4o-mini'],
+    defaultAuthMode: 'BearerToken',
+    keyHint: 'API Key / Token',
+  },
+};
+
+export interface AiAgentProfile {
+  id: string;
+  providerType: AiProviderType;
+  displayName: string;
+  accountLabel?: string;
+  authMode: AiAuthMode;
+  baseUrl: string;
+  modelName: string;
+  apiKey: string;
+  isDefault?: boolean;
+  lastStatus?: string;
+  lastTestedAt?: string;
+}
+
+export interface AiTranslationInputItem {
+  key: string;
+  text: string;
+  category?: string;
+  defaultFa?: string;
+  defaultEn?: string;
+  serviceCodes?: string[];
+  textByLang?: Record<string, string>;
+}
+
+export interface AiTranslatedEntryResult {
+  key: string;
+  languageCode: string;
+  sourceText: string;
+  translatedText: string;
+  isParameterized: boolean;
+  missingPlaceholders: string[];
+  placeholderValid: boolean;
+  category?: string;
+  defaultFa?: string;
+  defaultEn?: string;
+  serviceCodes?: string[];
+}
+
+export interface AiConnectionTestResult {
+  success: boolean;
+  message: string;
+  latencyMs: number;
+  sample?: string;
+}
+
+export interface AiDirectTranslateOptions {
+  sourceLanguage: string;
+  targetLanguages: string[];
+  items: AiTranslationInputItem[];
+  customPrompt?: string;
+  chunkSize?: number;
+  fetcher?: typeof fetch;
+  onProgress?: (info: { completedSteps: number; totalSteps: number; languageCode: string }) => void;
+}
+
+export interface AiDirectTranslateResult {
+  success: boolean;
+  providerType: AiProviderType;
+  modelName: string;
+  sourceLanguage: string;
+  entries: AiTranslatedEntryResult[];
+  warnings: string[];
+}
+
+export const DEFAULT_AI_PROFILES_STORAGE_KEY = 'sb_ai_agent_profiles_v1';
+
+export function createAiProfile(
+  providerType: AiProviderType = 'gemini',
+  overrides: Partial<AiAgentProfile> = {}
+): AiAgentProfile {
+  const preset = AI_PROVIDER_PRESETS[providerType] || AI_PROVIDER_PRESETS.gemini;
+  return {
+    id: overrides.id || `ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    providerType: preset.type,
+    displayName: overrides.displayName || preset.label,
+    accountLabel: overrides.accountLabel || '',
+    authMode: overrides.authMode || preset.defaultAuthMode,
+    baseUrl: overrides.baseUrl || preset.defaultBaseUrl,
+    modelName: overrides.modelName || preset.defaultModel,
+    apiKey: overrides.apiKey || '',
+    isDefault: overrides.isDefault ?? false,
+    lastStatus: overrides.lastStatus,
+    lastTestedAt: overrides.lastTestedAt,
+  };
+}
+
+export function loadAiProfiles(storageKey = DEFAULT_AI_PROFILES_STORAGE_KEY): AiAgentProfile[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAiProfiles(
+  profiles: AiAgentProfile[],
+  storageKey = DEFAULT_AI_PROFILES_STORAGE_KEY
+): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(storageKey, JSON.stringify(profiles));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function resolveItemSourceText(
+  item: AiTranslationInputItem,
+  sourceLanguage: string
+): string {
+  const lang = (sourceLanguage || 'fa').trim().toLowerCase();
+  const byLang = item.textByLang?.[lang];
+  if (byLang && byLang.trim()) return byLang.trim();
+  if (lang === 'fa' && item.defaultFa?.trim()) return item.defaultFa.trim();
+  if (lang === 'en' && item.defaultEn?.trim()) return item.defaultEn.trim();
+  if (item.text?.trim()) return item.text.trim();
+  if (item.defaultEn?.trim()) return item.defaultEn.trim();
+  if (item.defaultFa?.trim()) return item.defaultFa.trim();
+  if (item.textByLang) {
+    for (const val of Object.values(item.textByLang)) {
+      if (val && val.trim()) return val.trim();
+    }
+  }
+  return item.key;
+}
+
+export function parseStrictAiJsonDictionary(raw: string): Record<string, string> {
+  let cleaned = (raw || '').trim();
+  if (cleaned.startsWith('```')) {
+    const firstNewLine = cleaned.indexOf('\n');
+    if (firstNewLine > 0) cleaned = cleaned.slice(firstNewLine + 1);
+    if (cleaned.endsWith('```')) cleaned = cleaned.slice(0, -3);
+    cleaned = cleaned.trim();
+  }
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  }
+  const parsed = JSON.parse(cleaned);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    result[k] = typeof v === 'string' ? v : String(v ?? '');
+  }
+  return result;
+}
+
+function buildSystemPrompt(
+  sourceLang: string,
+  targetLang: string,
+  customPrompt?: string
+): string {
+  const base =
+    `You are a precise software & content localization engine. ` +
+    `Automatically understand the source text in language '${sourceLang}' and translate every value in the input JSON object into target language code '${targetLang}'. ` +
+    `CRITICAL RULES: ` +
+    `1) Return ONLY a valid raw JSON object with the exact same keys as the input. No markdown fences, no commentary, no explanations. ` +
+    `2) Preserve ALL template placeholders such as {{name}}, {{count}}, {value}, %s, %d verbatim without translating or altering variable names. ` +
+    `3) Keep brand/technical acronyms (API, SQL, JWT, URL, IP, CORS, Redis) natural and accurate.`;
+
+  const extra = (customPrompt || '').trim();
+  return extra ? `${base} Additional instructions from user: ${extra}` : base;
+}
+
+async function callDirectAiProvider(
+  profile: AiAgentProfile,
+  sourceLang: string,
+  targetLang: string,
+  inputDict: Record<string, string>,
+  customPrompt?: string,
+  fetcher: typeof fetch = fetch
+): Promise<Record<string, string>> {
+  const secret = (profile.apiKey || '').trim();
+  if (!secret) {
+    throw new Error('کلید API یا توکن اتصال هوش مصنوعی وارد نشده است.');
+  }
+
+  const preset = AI_PROVIDER_PRESETS[profile.providerType] || AI_PROVIDER_PRESETS.gemini;
+  const baseUrl = (profile.baseUrl || preset.defaultBaseUrl).trim().replace(/\/+$/, '');
+  const modelName = (profile.modelName || preset.defaultModel).trim();
+  const systemInstruction = buildSystemPrompt(sourceLang, targetLang, customPrompt);
+  const inputJson = JSON.stringify(inputDict);
+
+  if (profile.providerType === 'gemini') {
+    const endpoint = `${baseUrl}/models/${encodeURIComponent(modelName)}:generateContent`;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (profile.authMode === 'BearerToken') {
+      headers.Authorization = `Bearer ${secret}`;
+    } else {
+      headers['x-goog-api-key'] = secret;
+    }
+
+    const res = await fetcher(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: 'user', parts: [{ text: inputJson }] }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+
+    const text = await res.text();
+    if (!res.ok) {
+      throw new Error(`Gemini HTTP ${res.status}: ${text.slice(0, 240)}`);
+    }
+    const json = JSON.parse(text);
+    const rawContent = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    return parseStrictAiJsonDictionary(rawContent);
+  }
+
+  // OpenAI (ChatGPT), xAI (Grok), DeepSeek, and Custom OpenAI-compatible
+  const endpoint = baseUrl.toLowerCase().endsWith('/chat/completions')
+    ? baseUrl
+    : `${baseUrl}/chat/completions`;
+
+  const res = await fetcher(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${secret}`,
+    },
+    body: JSON.stringify({
+      model: modelName,
+      temperature: 0.1,
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: inputJson },
+      ],
+    }),
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`${preset.shortLabel} HTTP ${res.status}: ${text.slice(0, 240)}`);
+  }
+  const json = JSON.parse(text);
+  const rawContent = json?.choices?.[0]?.message?.content || '{}';
+  return parseStrictAiJsonDictionary(rawContent);
+}
+
+export async function testAiConnection(
+  profile: AiAgentProfile,
+  fetcher: typeof fetch = fetch
+): Promise<AiConnectionTestResult> {
+  const started = Date.now();
+  try {
+    const out = await callDirectAiProvider(
+      profile,
+      'en',
+      'fa',
+      { health_ping: 'Welcome {{user}}' },
+      undefined,
+      fetcher
+    );
+    const sample = out.health_ping || '';
+    const ok = Boolean(sample.trim());
+    const preset = AI_PROVIDER_PRESETS[profile.providerType] || AI_PROVIDER_PRESETS.gemini;
+    return {
+      success: ok,
+      sample,
+      latencyMs: Date.now() - started,
+      message: ok
+        ? `اتصال مستقیم به ${preset.shortLabel} (${profile.modelName}) برقرار شد — نمونه: ${sample}`
+        : `پاسخ معتبری از ${preset.shortLabel} دریافت نشد.`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      latencyMs: Date.now() - started,
+      message: err?.message || 'خطا در برقراری ارتباط مستقیم با هوش مصنوعی.',
+    };
+  }
+}
+
+export async function translateItemsDirect(
+  profile: AiAgentProfile,
+  options: AiDirectTranslateOptions
+): Promise<AiDirectTranslateResult> {
+  const sourceLang = (options.sourceLanguage || 'fa').trim().toLowerCase();
+  const targets = Array.from(
+    new Set(
+      (options.targetLanguages || [])
+        .map((c) => c.trim().toLowerCase())
+        .filter((c) => Boolean(c) && c !== sourceLang)
+    )
+  );
+  const items = (options.items || []).filter((i) => Boolean(i.key?.trim()));
+  const chunkSize = Math.max(1, Math.min(options.chunkSize || 30, 60));
+  const warnings: string[] = [];
+  const entries: AiTranslatedEntryResult[] = [];
+
+  if (targets.length === 0) {
+    throw new Error('حداقل یک زبان مقصد متفاوت از زبان مبدأ انتخاب کنید.');
+  }
+  if (items.length === 0) {
+    throw new Error('حداقل یک متن یا کلید برای ترجمه انتخاب کنید.');
+  }
+
+  const totalChunks = Math.ceil(items.length / chunkSize);
+  const totalSteps = targets.length * totalChunks;
+  let completedSteps = 0;
+
+  for (const targetLang of targets) {
+    for (let idx = 0; idx < items.length; idx += chunkSize) {
+      const slice = items.slice(idx, idx + chunkSize);
+      const inputDict: Record<string, string> = {};
+      const sourceByKey = new Map<string, { sourceText: string; item: AiTranslationInputItem }>();
+
+      for (const item of slice) {
+        const src = resolveItemSourceText(item, sourceLang);
+        inputDict[item.key] = src;
+        sourceByKey.set(item.key, { sourceText: src, item });
+      }
+
+      try {
+        const translatedMap = await callDirectAiProvider(
+          profile,
+          sourceLang,
+          targetLang,
+          inputDict,
+          options.customPrompt,
+          options.fetcher
+        );
+
+        for (const item of slice) {
+          const meta = sourceByKey.get(item.key)!;
+          const translatedText = (translatedMap[item.key] || '').trim();
+          if (!translatedText) {
+            warnings.push(`کلید '${item.key}' برای زبان '${targetLang}' ترجمه نشد.`);
+            continue;
+          }
+
+          const expectedParams = extractI18nPlaceholders(meta.sourceText);
+          const actualParams = extractI18nPlaceholders(translatedText);
+          const actualLower = new Set(actualParams.map((p) => p.toLowerCase()));
+          const missingPlaceholders = expectedParams.filter(
+            (p) => !actualLower.has(p.toLowerCase())
+          );
+
+          entries.push({
+            key: item.key,
+            languageCode: targetLang,
+            sourceText: meta.sourceText,
+            translatedText,
+            isParameterized: expectedParams.length > 0,
+            missingPlaceholders,
+            placeholderValid: missingPlaceholders.length === 0,
+            category: item.category,
+            defaultFa: item.defaultFa || (sourceLang === 'fa' ? meta.sourceText : undefined),
+            defaultEn: item.defaultEn || (sourceLang === 'en' ? meta.sourceText : undefined),
+            serviceCodes: item.serviceCodes,
+          });
+        }
+      } catch (err: any) {
+        warnings.push(`خطا در ترجمه زبان [${targetLang}]: ${err?.message || 'خطای نامشخص'}`);
+      }
+
+      completedSteps++;
+      options.onProgress?.({ completedSteps, totalSteps, languageCode: targetLang });
+    }
+  }
+
+  return {
+    success: entries.length > 0,
+    providerType: profile.providerType,
+    modelName: profile.modelName,
+    sourceLanguage: sourceLang,
+    entries,
+    warnings,
+  };
+}

@@ -28,6 +28,7 @@ import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { errorMessage, successMessage } from '../utilities/messages';
 import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
 import { LanguageRecord } from './useLanguages';
+import { LanguageFlag } from './LanguageFlag';
 
 export interface TranslationExtraField {
   name: string;
@@ -186,6 +187,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                       <ListItemText
                         primary={
                           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                            <LanguageFlag languageCode={code} width={20} height={15} />
                             <Chip size="small" label={code.toUpperCase()} color="primary" />
                             <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
                               {item.title || '—'}
@@ -233,7 +235,10 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
               >
                 {languageOptions.map((lang) => (
                   <MenuItem key={lang.code} value={lang.code}>
-                    {lang.label}
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <LanguageFlag languageCode={lang.code} width={20} height={15} />
+                      <span>{lang.label}</span>
+                    </Stack>
                   </MenuItem>
                 ))}
               </TextField>

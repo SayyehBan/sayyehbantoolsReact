@@ -13,9 +13,118 @@ export interface SqlI18nextBackendOptions {
   fallbackEn?: Record<string, string>;
   /** Optional localStorage flag to enable strict visible missing error markers */
   strictStorageKey?: string;
+  /** Optional static default parameters by translation key (merged with DB DefaultParamsJson) */
+  defaultParams?: Record<string, Record<string, string>>;
 }
 
 const REPORTED_MISSING_KEYS = new Set<string>();
+const DB_DEFAULT_PARAMS_BY_SERVICE = new Map<string, Record<string, Record<string, string>>>();
+const PLACEHOLDER_REGEX = /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}|\{\s*([a-zA-Z0-9_.-]+)\s*\}/g;
+
+export function setDbDefaultParamsCache(
+  serviceCode: string,
+  map: Record<string, Record<string, string>>
+): void {
+  if (!serviceCode || !map || typeof map !== 'object') return;
+  DB_DEFAULT_PARAMS_BY_SERVICE.set(serviceCode.trim().toLowerCase(), map);
+}
+
+export function getDbDefaultParams(
+  serviceCode: string,
+  translationKey?: string
+): Record<string, string> {
+  const svcMap = DB_DEFAULT_PARAMS_BY_SERVICE.get((serviceCode || '').trim().toLowerCase());
+  if (!svcMap) return {};
+  const globalDefaults = svcMap['*'] || svcMap['__global__'] || {};
+  const keyDefaults = translationKey ? svcMap[translationKey] || {} : {};
+  return { ...globalDefaults, ...keyDefaults };
+}
+
+export function extractI18nPlaceholders(text: string): string[] {
+  if (!text) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of text.matchAll(PLACEHOLDER_REGEX)) {
+    const name = (m[1] || m[2] || '').trim();
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      out.push(name);
+    }
+  }
+  return out;
+}
+
+const NON_INTERPOLATION_KEYS = new Set([
+  'defaultValue',
+  'ns',
+  'lng',
+  'lngs',
+  'fallbackLng',
+  'fallbackNS',
+  'returnObjects',
+  'joinArrays',
+  'postProcess',
+  'interpolation',
+  'skipInterpolation',
+]);
+
+/**
+ * Resolves placeholders (`{{param}}` and `{param}`) using BOTH code-passed options
+ * and database-stored default parameters. Code parameters take precedence over DB defaults.
+ */
+export function resolveI18nText(
+  template: string,
+  codeParams?: Record<string, unknown>,
+  dbDefaultParams?: Record<string, string>
+): string {
+  if (!template) return '';
+  const merged = new Map<string, string>();
+
+  if (dbDefaultParams && typeof dbDefaultParams === 'object') {
+    for (const [k, v] of Object.entries(dbDefaultParams)) {
+      if (v !== undefined && v !== null) merged.set(k.toLowerCase(), String(v));
+    }
+  }
+
+  if (codeParams && typeof codeParams === 'object') {
+    for (const [k, v] of Object.entries(codeParams)) {
+      if (v !== undefined && v !== null && !NON_INTERPOLATION_KEYS.has(k)) {
+        merged.set(k.toLowerCase(), String(v));
+      }
+    }
+  }
+
+  if (merged.size === 0) return template;
+
+  return template.replace(PLACEHOLDER_REGEX, (full, pDouble, pSingle) => {
+    const name = String(pDouble || pSingle || '').trim().toLowerCase();
+    return merged.has(name) ? merged.get(name)! : full;
+  });
+}
+
+/**
+ * i18next postProcessor plugin that merges database DefaultParamsJson with runtime
+ * code parameters and also supports `{param}` single-brace placeholders.
+ * Usage: `i18n.use(createSqlI18nextPostProcessor('react-api-language')).init({ postProcess: ['sayyehbanParams'], ... })`
+ */
+export function createSqlI18nextPostProcessor(
+  serviceCodeOrGetter: string | (() => string),
+  staticDefaults?: Record<string, Record<string, string>>
+) {
+  return {
+    type: 'postProcessor' as const,
+    name: 'sayyehbanParams',
+    process(value: string, key: string | string[], options: Record<string, unknown>) {
+      if (typeof value !== 'string' || !value) return value;
+      const serviceCode =
+        typeof serviceCodeOrGetter === 'function' ? serviceCodeOrGetter() : serviceCodeOrGetter;
+      const keyStr = Array.isArray(key) ? key[0] : key;
+      const dbDefaults = getDbDefaultParams(serviceCode, keyStr);
+      const staticForKey = staticDefaults?.[keyStr] || {};
+      return resolveI18nText(value, options, { ...staticForKey, ...dbDefaults });
+    },
+  };
+}
 const IGNORED_OPTION_KEYS = new Set([
   'defaultValue',
   'ns',
@@ -97,6 +206,10 @@ export function reportMissingI18nKey(
 export function createSqlI18nextBackendConfig(opts: SqlI18nextBackendOptions) {
   const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
   const strictKey = opts.strictStorageKey || 'sb_i18n_strict_missing';
+  if (opts.defaultParams) {
+    setDbDefaultParamsCache(opts.serviceCode, opts.defaultParams);
+  }
+  let defaultParamsLoaded = false;
 
   return {
     loadPath: (lngs: string | string[]) => {
@@ -116,6 +229,23 @@ export function createSqlI18nextBackendConfig(opts: SqlI18nextBackendOptions) {
       const lng = langMatch ? decodeURIComponent(langMatch[1]).toLowerCase() : 'fa';
       const fallbackMap = lng === 'fa' ? opts.fallbackFa : lng === 'en' ? opts.fallbackEn : undefined;
       const strict = isStrictMissingI18nMode(strictKey);
+
+      if (!defaultParamsLoaded && typeof fetch !== 'undefined') {
+        defaultParamsLoaded = true;
+        const gw = normalizeGateway(opts.getGatewayUrl());
+        const defUrl = `${gw}${prefix}/api/I18nTranslations/DefaultParams?serviceCode=${encodeURIComponent(opts.serviceCode)}&includeShared=true`;
+        fetch(defUrl, { headers: { Accept: 'application/json' } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((map) => {
+            if (map && typeof map === 'object') {
+              setDbDefaultParamsCache(opts.serviceCode, {
+                ...(opts.defaultParams || {}),
+                ...(map as Record<string, Record<string, string>>),
+              });
+            }
+          })
+          .catch(() => {});
+      }
 
       try {
         const res = await fetch(url, { headers: { Accept: 'application/json' } });

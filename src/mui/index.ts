@@ -38,6 +38,17 @@ export {
   type LanguageSwitcherProps,
 } from './LanguageSwitcher';
 export {
+  LanguageFlag,
+  FLAG_IRAN_SRC,
+  getCountryCodeFromRegion,
+  isIranOrPersianLanguage,
+  type LanguageFlagProps,
+} from './LanguageFlag';
+export {
+  AiTranslationAgent,
+  type AiTranslationAgentProps,
+} from './AiTranslationAgent';
+export {
   ThemeCustomizerPopover,
   type GatewayQuickPreset,
   type ThemeCustomizerPopoverProps,

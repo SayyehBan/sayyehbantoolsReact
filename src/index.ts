@@ -230,8 +230,35 @@ export {
 // Database-driven SQL i18next adapter & missing key reporter
 export {
   createSqlI18nextBackendConfig,
+  createSqlI18nextPostProcessor,
+  resolveI18nText,
+  extractI18nPlaceholders,
+  setDbDefaultParamsCache,
+  getDbDefaultParams,
   reportMissingI18nKey,
   extractMissingParamNames,
   isStrictMissingI18nMode,
   type SqlI18nextBackendOptions,
 } from './i18n/sqlI18next';
+
+// Direct multi-provider AI translation client (Gemini, ChatGPT, Grok, DeepSeek, Custom)
+export {
+  AI_PROVIDER_PRESETS,
+  DEFAULT_AI_PROFILES_STORAGE_KEY,
+  createAiProfile,
+  loadAiProfiles,
+  saveAiProfiles,
+  resolveItemSourceText,
+  parseStrictAiJsonDictionary,
+  testAiConnection,
+  translateItemsDirect,
+  type AiProviderType,
+  type AiAuthMode,
+  type AiProviderPreset,
+  type AiAgentProfile,
+  type AiTranslationInputItem,
+  type AiTranslatedEntryResult,
+  type AiConnectionTestResult,
+  type AiDirectTranslateOptions,
+  type AiDirectTranslateResult,
+} from './ai/aiTranslationClient';
