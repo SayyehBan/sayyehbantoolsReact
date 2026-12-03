@@ -226,3 +226,12 @@ export {
   type CrudColumn,
   type AnimatedCrudWorkspaceProps,
 } from './components/animations/AnimatedCrudWorkspace';
+
+// Database-driven SQL i18next adapter & missing key reporter
+export {
+  createSqlI18nextBackendConfig,
+  reportMissingI18nKey,
+  extractMissingParamNames,
+  isStrictMissingI18nMode,
+  type SqlI18nextBackendOptions,
+} from './i18n/sqlI18next';

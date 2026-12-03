@@ -22,6 +22,8 @@ import {
   getLocalizedYear,
   getPersianOccasion,
   fetchCalendarDayBanner,
+  createSqlI18nextBackendConfig,
+  extractMissingParamNames,
   isValidNationalCode,
   generateRandomNationalCode,
   generateRoundNationalCode,
@@ -256,5 +258,25 @@ describe('Online Diagnostics & Origin Classification', () => {
       fetcher: mockFetch,
     });
     assert.equal(banner, 'تاریخ 2585/09/25 روز پژوهش و فناوری');
+  });
+
+  it('extracts parameterized missing options and creates SQL i18next config', () => {
+    const paramNames = extractMissingParamNames({
+      defaultValue: 'fallback',
+      ns: 'translation',
+      count: 3,
+      start: 1,
+      end: 10,
+      label: 'items',
+    });
+    assert.deepEqual(paramNames, ['start', 'end', 'label']);
+
+    const cfg = createSqlI18nextBackendConfig({
+      getGatewayUrl: () => 'http://localhost:8095/',
+      serviceCode: 'react-api-gateway',
+      appVersion: '1.1.1',
+    });
+    const url = cfg.loadPath(['ar']);
+    assert.match(url, /^http:\/\/localhost:8095\/api\/I18nTranslations\/I18nextBundle\?serviceCode=react-api-gateway&languageCode=ar&mode=fallback/);
   });
 });
