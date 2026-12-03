@@ -48,6 +48,7 @@ import {
   renderCountryFlagBadge,
   requestIpApi,
 } from './ipApiClient';
+import { useMuiTranslator } from './muiI18n';
 
 export interface CountrySanctionItem {
   countryNameId: number;
@@ -172,7 +173,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
   token,
   headers,
   fetcher,
-  languageCode = 'fa',
+  languageCode,
   title,
   defaultTab = 'countries',
   initialPageSize = 10,
@@ -184,7 +185,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
   canManageRules,
   restrictedNotice,
 }) => {
-  const isFa = languageCode.toLowerCase().startsWith('fa');
+  const { lang, isFa, mt } = useMuiTranslator(languageCode, 'rtl');
   const allowCountryActions = Boolean(canManageCountries);
   const allowIpActions = canManageIps !== undefined ? Boolean(canManageIps) : allowCountryActions;
   const allowRuleActions = canManageRules !== undefined ? Boolean(canManageRules) : allowCountryActions;
@@ -367,7 +368,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
           reason: reason || (nextSanctioned ? (isFa ? 'تحریم دسترسی برحسب کشور' : 'Country sanctioned') : null),
         },
       });
-      setFeedback({ type: 'success', text: res?.message || (isFa ? 'وضعیت تحریم کشور به‌روزرسانی شد.' : 'Updated.') });
+      setFeedback({ type: 'success', text: res?.message || mt('sb_sanctions_updated_country', 'وضعیت تحریم کشور به‌روزرسانی شد.', 'Country sanction updated.') });
       onSanctionChanged?.(res);
       await loadCountries();
     } catch (err) {
@@ -394,7 +395,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
           blockReason: nextBlock ? (isFa ? 'مسدودشده توسط مدیر' : 'Blocked by admin') : null,
         },
       });
-      setFeedback({ type: 'success', text: res?.message || (isFa ? 'وضعیت IP تغییر کرد.' : 'Updated.') });
+      setFeedback({ type: 'success', text: res?.message || mt('sb_sanctions_updated_ip', 'وضعیت IP تغییر کرد.', 'IP status updated.') });
       onSanctionChanged?.(res);
       await loadIps();
     } catch (err) {
@@ -427,7 +428,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
         },
       });
       setRuleDialogOpen(false);
-      setFeedback({ type: 'success', text: isFa ? 'قانون با موفقیت ذخیره شد.' : 'Rule saved.' });
+      setFeedback({ type: 'success', text: mt('sb_sanctions_saved_rule', 'قانون با موفقیت ذخیره شد.', 'Rule saved.') });
       onSanctionChanged?.(res);
       await loadRules();
     } catch (err) {
@@ -511,7 +512,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <PublicOffRoundedIcon color="error" />
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
-            {title || (isFa ? 'تحریم کشورها و مسدودسازی دسترسی IPها' : 'Country Sanctions & IP Blocking')}
+            {title || mt('sb_sanctions_title', 'تحریم کشورها و مسدودسازی دسترسی IPها', 'Country Sanctions & IP Blocking')}
           </Typography>
         </Stack>
 
@@ -523,7 +524,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
               startIcon={<AddRoundedIcon />}
               onClick={() => setRuleDialogOpen(true)}
             >
-              {isFa ? 'افزودن قانون دستی' : 'Add Rule'}
+              {mt('sb_sanctions_add_rule', 'افزودن قانون دستی', 'Add Rule')}
             </Button>
           )}
           <Button
@@ -533,7 +534,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
             disabled={loading}
             onClick={() => (tab === 0 ? loadCountries() : tab === 1 ? loadIps() : loadRules())}
           >
-            {isFa ? 'بروزرسانی' : 'Refresh'}
+            {mt('sb_sanctions_refresh', 'بروزرسانی', 'Refresh')}
           </Button>
         </Stack>
       </Stack>
@@ -541,9 +542,11 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
       {!hasAnyMutationAccess && (
         <Alert severity="info">
           {restrictedNotice ||
-            (isFa
-              ? 'حالت فقط خواندنی: فعال و غیرفعال کردن کشور و قوانین مسدودسازی نیازمند سطح دسترسی خصوصی است.'
-              : 'Read-only mode: activating/deactivating countries and rules requires private admin permission.')}
+            mt(
+              'sb_sanctions_readonly_notice',
+              'حالت فقط خواندنی: فعال و غیرفعال کردن کشور و قوانین مسدودسازی نیازمند سطح دسترسی خصوصی است.',
+              'Read-only mode: activating or deactivating countries and rules requires private admin permission.'
+            )}
         </Alert>
       )}
 
@@ -557,7 +560,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
           >
             <TextField
               size="small"
-              label={isFa ? 'تست دسترسی IP (مثلاً 8.8.8.8)' : 'Test IP Access'}
+              label={mt('sb_sanctions_test_ip_label', 'تست دسترسی IP (مثلاً 8.8.8.8)', 'Test IP Access')}
               value={testIp}
               onChange={(e) => setTestIp(e.target.value)}
               sx={{ minWidth: 240, direction: 'ltr' }}
@@ -568,7 +571,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
               disabled={testingIp || !testIp.trim()}
               onClick={handleCheckIp}
             >
-              {isFa ? 'بررسی مسدودیت IP' : 'Check IP'}
+              {mt('sb_sanctions_check_ip_btn', 'بررسی مسدودیت IP', 'Check IP')}
             </Button>
             {testResult && (
               <Alert
@@ -598,9 +601,9 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
           onChange={(_, v) => setTab(v)}
           sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}
         >
-          <Tab label={isFa ? 'تحریم برحسب کشور' : 'Country Sanctions'} />
-          <Tab label={isFa ? 'IPهای ثبت‌شده و مسدود' : 'Tracked / Blocked IPs'} />
-          <Tab label={isFa ? 'قوانین محدودسازی (IP / Range / Country)' : 'Restriction Rules'} />
+          <Tab label={mt('sb_sanctions_tab_countries', 'تحریم برحسب کشور', 'Country Sanctions')} />
+          <Tab label={mt('sb_sanctions_tab_ips', 'IPهای ثبت‌شده و مسدود', 'Tracked / Blocked IPs')} />
+          <Tab label={mt('sb_sanctions_tab_rules', 'قوانین محدودسازی (IP / Range / Country)', 'Restriction Rules')} />
         </Tabs>
 
         <CardContent>
@@ -612,7 +615,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   <TextField
                     fullWidth
                     size="small"
-                    placeholder={isFa ? 'جستجوی نام کشور (فارسی/انگلیسی) یا کد کشور مثل US...' : 'Search country...'}
+                    placeholder={mt('sb_sanctions_search_country', 'جستجوی نام کشور (فارسی/انگلیسی) یا کد کشور مثل US...', 'Search country...')}
                     value={cSearch}
                     onChange={(e) => setCSearch(e.target.value)}
                     slotProps={{
@@ -631,16 +634,16 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                     select
                     fullWidth
                     size="small"
-                    label={isFa ? 'وضعیت تحریم' : 'Sanction Status'}
+                    label={mt('sb_sanctions_filter_status', 'وضعیت تحریم', 'Sanction Status')}
                     value={cOnlySanctioned}
                     onChange={(e) => {
                       setCOnlySanctioned(e.target.value);
                       setCPage(1);
                     }}
                   >
-                    <MenuItem value="">{isFa ? 'همه کشورها' : 'All Countries'}</MenuItem>
-                    <MenuItem value="true">{isFa ? 'فقط کشورهای تحریم‌شده' : 'Sanctioned Only'}</MenuItem>
-                    <MenuItem value="false">{isFa ? 'فقط کشورهای مجاز' : 'Allowed Only'}</MenuItem>
+                    <MenuItem value="">{mt('sb_sanctions_all_countries', 'همه کشورها', 'All Countries')}</MenuItem>
+                    <MenuItem value="true">{mt('sb_sanctions_only_sanctioned', 'فقط کشورهای تحریم‌شده', 'Sanctioned Only')}</MenuItem>
+                    <MenuItem value="false">{mt('sb_sanctions_only_allowed', 'فقط کشورهای مجاز', 'Allowed Only')}</MenuItem>
                   </TextField>
                 </Grid>
               </Grid>
@@ -649,12 +652,12 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>{isFa ? 'کشور' : 'Country'}</TableCell>
-                      <TableCell>{isFa ? 'کد' : 'Code'}</TableCell>
-                      <TableCell align="center">{isFa ? 'تعداد رنج IP' : 'IP Ranges'}</TableCell>
-                      <TableCell>{isFa ? 'وضعیت سرویس‌دهی' : 'Status'}</TableCell>
-                      <TableCell>{isFa ? 'دلیل تحریم' : 'Reason'}</TableCell>
-                      <TableCell align="center">{isFa ? 'عملیات' : 'Action'}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_country', 'کشور', 'Country')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_code', 'کد', 'Code')}</TableCell>
+                      <TableCell align="center">{mt('sb_sanctions_col_ranges', 'تعداد رنج IP', 'IP Ranges')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_service_status', 'وضعیت سرویس‌دهی', 'Status')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_reason', 'دلیل تحریم', 'Reason')}</TableCell>
+                      <TableCell align="center">{mt('sb_sanctions_col_action', 'عملیات', 'Action')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -678,7 +681,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                         </TableCell>
                         <TableCell align="center" sx={{ fontFamily: MONO_FONT }}>
                           {c.totalRanges}
-                          {c.blockedRanges > 0 && ` (${c.blockedRanges} ${isFa ? 'مسدود' : 'blocked'})`}
+                          {c.blockedRanges > 0 && ` (${c.blockedRanges} ${mt('sb_visits_blocked', 'مسدود', 'blocked')})`}
                         </TableCell>
                         <TableCell>
                           <Chip
@@ -686,12 +689,8 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                             color={c.isSanctioned ? 'error' : 'success'}
                             label={
                               c.isSanctioned
-                                ? isFa
-                                  ? 'تحریم / مسدود'
-                                  : 'Sanctioned'
-                                : isFa
-                                  ? 'مجاز'
-                                  : 'Allowed'
+                                ? mt('sb_sanctions_status_sanctioned', 'تحریم / مسدود', 'Sanctioned')
+                                : mt('sb_sanctions_status_allowed', 'مجاز', 'Allowed')
                             }
                           />
                         </TableCell>
@@ -705,7 +704,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                             <Chip
                               size="small"
                               variant="outlined"
-                              label={isFa ? 'خصوصی' : 'Restricted'}
+                              label={mt('sb_sanctions_private_chip', 'خصوصی', 'Restricted')}
                             />
                           ) : c.isSanctioned ? (
                             <Button
@@ -715,7 +714,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                               startIcon={<CheckCircleRoundedIcon />}
                               onClick={() => handleToggleCountrySanction(c, false)}
                             >
-                              {isFa ? 'رفع تحریم' : 'Lift'}
+                              {mt('sb_sanctions_lift_btn', 'رفع تحریم', 'Lift')}
                             </Button>
                           ) : (
                             <Button
@@ -732,7 +731,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                                 );
                               }}
                             >
-                              {isFa ? 'تحریم کشور' : 'Sanction'}
+                              {mt('sb_sanctions_sanction_btn', 'تحریم کشور', 'Sanction')}
                             </Button>
                           )}
                         </TableCell>
@@ -752,8 +751,8 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   setCSize(sz);
                   setCPage(1);
                 }}
-                languageCode={languageCode}
-                itemLabel={isFa ? 'کشور' : 'countries'}
+                languageCode={lang}
+                itemLabel={mt('sb_sanctions_country_label', 'کشور', 'countries')}
                 disabled={loading}
               />
             </Stack>
@@ -767,7 +766,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   <TextField
                     fullWidth
                     size="small"
-                    placeholder={isFa ? 'جستجوی IP، شهر، کشور یا دلیل مسدودسازی...' : 'Search IP...'}
+                    placeholder={mt('sb_sanctions_search_ip', 'جستجوی IP، شهر، کشور یا دلیل مسدودسازی...', 'Search IP...')}
                     value={ipSearch}
                     onChange={(e) => setIpSearch(e.target.value)}
                     slotProps={{
@@ -786,16 +785,16 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                     select
                     fullWidth
                     size="small"
-                    label={isFa ? 'فیلتر وضعیت' : 'Status Filter'}
+                    label={mt('sb_sanctions_ip_status_filter', 'فیلتر وضعیت', 'Status Filter')}
                     value={ipOnlyBlocked}
                     onChange={(e) => {
                       setIpOnlyBlocked(e.target.value);
                       setIpPage(1);
                     }}
                   >
-                    <MenuItem value="">{isFa ? 'همه IPها' : 'All IPs'}</MenuItem>
-                    <MenuItem value="true">{isFa ? 'فقط مسدودشده‌ها' : 'Blocked Only'}</MenuItem>
-                    <MenuItem value="false">{isFa ? 'فقط مجازها' : 'Allowed Only'}</MenuItem>
+                    <MenuItem value="">{mt('sb_sanctions_all_ips', 'همه IPها', 'All IPs')}</MenuItem>
+                    <MenuItem value="true">{mt('sb_sanctions_blocked_only', 'فقط مسدودشده‌ها', 'Blocked Only')}</MenuItem>
+                    <MenuItem value="false">{mt('sb_sanctions_allowed_only', 'فقط مجازها', 'Allowed Only')}</MenuItem>
                   </TextField>
                 </Grid>
               </Grid>
@@ -805,11 +804,11 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   <TableHead>
                     <TableRow>
                       <TableCell>IP</TableCell>
-                      <TableCell>{isFa ? 'کشور / شهر' : 'Location'}</TableCell>
-                      <TableCell>{isFa ? 'ISP / ریسک' : 'ISP / Risk'}</TableCell>
-                      <TableCell align="center">{isFa ? 'تکرار' : 'Hits'}</TableCell>
-                      <TableCell>{isFa ? 'وضعیت' : 'Status'}</TableCell>
-                      <TableCell align="center">{isFa ? 'مسدودسازی' : 'Block'}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_location', 'کشور / شهر', 'Location')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_isp_risk', 'ISP / ریسک', 'ISP / Risk')}</TableCell>
+                      <TableCell align="center">{mt('sb_sanctions_col_hits', 'تکرار', 'Hits')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_service_status', 'وضعیت', 'Status')}</TableCell>
+                      <TableCell align="center">{mt('sb_sanctions_col_block', 'مسدودسازی', 'Block')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -838,7 +837,11 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                             <Chip
                               size="small"
                               color={isBlocked ? 'error' : 'success'}
-                              label={isBlocked ? (isFa ? 'مسدود' : 'Blocked') : isFa ? 'مجاز' : 'Active'}
+                              label={
+                                isBlocked
+                                  ? mt('sb_visits_blocked', 'مسدود', 'Blocked')
+                                  : mt('sb_sanctions_active_chip', 'مجاز', 'Active')
+                              }
                             />
                           </TableCell>
                           <TableCell align="center">
@@ -849,10 +852,12 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                                 variant="outlined"
                                 onClick={() => handleToggleIpBlock(row)}
                               >
-                                {isBlocked ? (isFa ? 'آزادسازی' : 'Unblock') : isFa ? 'مسدود کردن' : 'Block'}
+                                {isBlocked
+                                  ? mt('sb_sanctions_unblock_btn', 'آزادسازی', 'Unblock')
+                                  : mt('sb_sanctions_block_btn', 'مسدود کردن', 'Block')}
                               </Button>
                             ) : (
-                              <Chip size="small" variant="outlined" label={isFa ? 'خصوصی' : 'Restricted'} />
+                              <Chip size="small" variant="outlined" label={mt('sb_sanctions_private_chip', 'خصوصی', 'Restricted')} />
                             )}
                           </TableCell>
                         </TableRow>
@@ -872,8 +877,8 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   setIpSize(sz);
                   setIpPage(1);
                 }}
-                languageCode={languageCode}
-                itemLabel={isFa ? 'IP' : 'IPs'}
+                languageCode={lang}
+                itemLabel="IP"
                 disabled={loading}
               />
             </Stack>
@@ -887,7 +892,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   <TextField
                     fullWidth
                     size="small"
-                    placeholder={isFa ? 'جستجو در قوانین محدودیت...' : 'Search rules...'}
+                    placeholder={mt('sb_sanctions_search_rules', 'جستجو در قوانین محدودیت...', 'Search rules...')}
                     value={rSearch}
                     onChange={(e) => setRSearch(e.target.value)}
                     slotProps={{
@@ -906,14 +911,14 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                     select
                     fullWidth
                     size="small"
-                    label={isFa ? 'نوع قانون' : 'Rule Type'}
+                    label={mt('sb_sanctions_rule_type', 'نوع قانون', 'Rule Type')}
                     value={rTypeFilter}
                     onChange={(e) => {
                       setRTypeFilter(e.target.value);
                       setRPage(1);
                     }}
                   >
-                    <MenuItem value="">{isFa ? 'همه انواع' : 'All Types'}</MenuItem>
+                    <MenuItem value="">{mt('sb_sanctions_all_types', 'همه انواع', 'All Types')}</MenuItem>
                     <MenuItem value="Country">Country</MenuItem>
                     <MenuItem value="IP">IP</MenuItem>
                     <MenuItem value="Range">Range</MenuItem>
@@ -925,13 +930,13 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>{isFa ? 'نوع' : 'Type'}</TableCell>
-                      <TableCell>{isFa ? 'عنوان قانون' : 'Rule Name'}</TableCell>
-                      <TableCell>{isFa ? 'هدف (IP / بازه / کشور)' : 'Target'}</TableCell>
-                      <TableCell>{isFa ? 'اثر' : 'Effect'}</TableCell>
-                      <TableCell>{isFa ? 'فعال' : 'Active'}</TableCell>
-                      <TableCell>{isFa ? 'تاریخ' : 'Date'}</TableCell>
-                      <TableCell align="center">{isFa ? 'حذف' : 'Delete'}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_type', 'نوع', 'Type')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_rule_name', 'عنوان قانون', 'Rule Name')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_target', 'هدف (IP / بازه / کشور)', 'Target')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_effect', 'اثر', 'Effect')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_active', 'فعال', 'Active')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_date', 'تاریخ', 'Date')}</TableCell>
+                      <TableCell align="center">{mt('sb_sanctions_col_delete', 'حذف', 'Delete')}</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -959,7 +964,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                           <Chip
                             size="small"
                             color={r.isAllowed ? 'success' : 'error'}
-                            label={r.isAllowed ? 'Whitelist' : isFa ? 'مسدود' : 'Block'}
+                            label={r.isAllowed ? 'Whitelist' : mt('sb_sanctions_block_btn', 'مسدود', 'Block')}
                           />
                         </TableCell>
                         <TableCell>
@@ -972,12 +977,12 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                         </TableCell>
                         <TableCell>
                           <Typography variant="caption" color="text.secondary">
-                            {formatDateTime(r.updatedAtDate || r.createdAtDate, languageCode)}
+                            {formatDateTime(r.updatedAtDate || r.createdAtDate, lang)}
                           </Typography>
                         </TableCell>
                         <TableCell align="center">
                           {allowRuleActions ? (
-                            <Tooltip title={isFa ? 'حذف قانون' : 'Delete'}>
+                            <Tooltip title={mt('sb_sanctions_col_delete', 'حذف قانون', 'Delete')}>
                               <IconButton size="small" color="error" onClick={() => handleDeleteRule(r.restrictionID)}>
                                 <DeleteRoundedIcon fontSize="small" />
                               </IconButton>
@@ -1002,8 +1007,8 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   setRSize(sz);
                   setRPage(1);
                 }}
-                languageCode={languageCode}
-                itemLabel={isFa ? 'قانون' : 'rules'}
+                languageCode={lang}
+                itemLabel={mt('sb_sanctions_rule_label', 'قانون', 'rules')}
                 disabled={loading}
               />
             </Stack>
@@ -1014,7 +1019,8 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
       {/* Confirm Country Sanction Dialog */}
       <Dialog open={Boolean(sanctionTarget)} onClose={() => setSanctionTarget(null)} maxWidth="xs" fullWidth>
         <DialogTitle>
-          {isFa ? `تحریم کشور ${sanctionTarget?.faName}` : `Sanction ${sanctionTarget?.enName}`}
+          {mt('sb_sanctions_dialog_sanction_title', 'تحریم کشور', 'Sanction')}{' '}
+          {isFa ? sanctionTarget?.faName : sanctionTarget?.enName}
         </DialogTitle>
         <DialogContent>
           <TextField
@@ -1023,13 +1029,13 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
             multiline
             rows={2}
             sx={{ mt: 1 }}
-            label={isFa ? 'دلیل تحریم / مسدودسازی' : 'Reason'}
+            label={mt('sb_sanctions_dialog_reason_label', 'دلیل تحریم / مسدودسازی', 'Reason')}
             value={sanctionReason}
             onChange={(e) => setSanctionReason(e.target.value)}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setSanctionTarget(null)}>{isFa ? 'انصراف' : 'Cancel'}</Button>
+          <Button onClick={() => setSanctionTarget(null)}>{mt('sb_common_cancel', 'انصراف', 'Cancel')}</Button>
           <Button
             color="error"
             variant="contained"
@@ -1040,21 +1046,21 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
               handleToggleCountrySanction(target, true, sanctionReason);
             }}
           >
-            {isFa ? 'تأیید و تحریم کشور' : 'Confirm Sanction'}
+            {mt('sb_sanctions_confirm_sanction_btn', 'تأیید و تحریم کشور', 'Confirm Sanction')}
           </Button>
         </DialogActions>
       </Dialog>
 
       {/* Add Manual Rule Dialog */}
       <Dialog open={ruleDialogOpen} onClose={() => setRuleDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{isFa ? 'ثبت قانون محدودسازی جدید' : 'Add Restriction Rule'}</DialogTitle>
+        <DialogTitle>{mt('sb_sanctions_dialog_add_rule', 'ثبت قانون محدودسازی جدید', 'Add Restriction Rule')}</DialogTitle>
         <form onSubmit={handleSaveRule}>
           <DialogContent dividers>
             <Stack spacing={2}>
               <TextField
                 select
                 size="small"
-                label={isFa ? 'نوع قانون' : 'Rule Type'}
+                label={mt('sb_sanctions_rule_type', 'نوع قانون', 'Rule Type')}
                 value={ruleForm.ruleType}
                 onChange={(e) => setRuleForm((p) => ({ ...p, ruleType: e.target.value }))}
               >
@@ -1066,7 +1072,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
               <TextField
                 required
                 size="small"
-                label={isFa ? 'عنوان قانون' : 'Rule Name'}
+                label={mt('sb_sanctions_col_rule_name', 'عنوان قانون', 'Rule Name')}
                 value={ruleForm.ruleName}
                 onChange={(e) => setRuleForm((p) => ({ ...p, ruleName: e.target.value }))}
               />
@@ -1075,7 +1081,7 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                 <TextField
                   required
                   size="small"
-                  label={isFa ? 'کد دوحرفی کشور (مثلاً US, IL, DE)' : 'Country Code (2-letter)'}
+                  label={mt('sb_sanctions_country_code_label', 'کد دوحرفی کشور (مثلاً US, IL, DE)', 'Country Code (2-letter)')}
                   value={ruleForm.countryCode}
                   onChange={(e) => setRuleForm((p) => ({ ...p, countryCode: e.target.value.toUpperCase() }))}
                   sx={{ direction: 'ltr' }}
@@ -1123,23 +1129,23 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                     onChange={(e) => setRuleForm((p) => ({ ...p, isAllowed: e.target.checked }))}
                   />
                 }
-                label={isFa ? 'استثنای مجاز (Whitelist) باشد' : 'Allow (Whitelist)'}
+                label={mt('sb_sanctions_whitelist_label', 'استثنای مجاز (Whitelist) باشد', 'Allow (Whitelist)')}
               />
 
               <TextField
                 size="small"
                 multiline
                 rows={2}
-                label={isFa ? 'توضیح / دلیل' : 'Reason'}
+                label={mt('sb_sanctions_reason_note_label', 'توضیح / دلیل', 'Reason')}
                 value={ruleForm.reason}
                 onChange={(e) => setRuleForm((p) => ({ ...p, reason: e.target.value }))}
               />
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setRuleDialogOpen(false)}>{isFa ? 'انصراف' : 'Cancel'}</Button>
+            <Button onClick={() => setRuleDialogOpen(false)}>{mt('sb_common_cancel', 'انصراف', 'Cancel')}</Button>
             <Button type="submit" variant="contained" disabled={loading}>
-              {isFa ? 'ذخیره قانون' : 'Save Rule'}
+              {mt('sb_sanctions_save_rule_btn', 'ذخیره قانون', 'Save Rule')}
             </Button>
           </DialogActions>
         </form>

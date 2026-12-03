@@ -1,6 +1,7 @@
 import React from 'react';
 import { type CalendarApiRequestOptions } from '../dateTime/calendarApi';
 import { useCalendarDayBanner } from '../hooks/useCalendarDayBanner';
+import { findLanguage } from '../languages/supportedLanguages';
 
 export interface CalendarDayBannerProps extends Omit<CalendarApiRequestOptions, 'signal'> {
   /** آدرس سرویس API_Calendar (مثلاً http://localhost:8098 یا آدرس Gateway) */
@@ -30,7 +31,7 @@ export function CalendarDayBanner({
     return null;
   }
 
-  const isRtl = languageCode.toLowerCase() === 'fa' || languageCode.toLowerCase() === 'ar';
+  const isRtl = findLanguage(languageCode)?.isRtl ?? false;
 
   return (
     <div

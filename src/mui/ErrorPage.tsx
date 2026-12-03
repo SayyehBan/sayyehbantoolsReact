@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Button, Stack, Typography } from '@mui/material';
 import { useNavigate, useRouteError } from 'react-router-dom';
+import { useMuiTranslator } from './muiI18n';
 
 export interface ErrorPageProps {
   homePath?: string;
@@ -11,13 +12,21 @@ export interface ErrorPageProps {
 
 export const ErrorPage: React.FC<ErrorPageProps> = ({
   homePath = '/',
-  homeLabel = 'Home',
-  notFoundText = 'Page not found',
-  unexpectedText = 'Unexpected error',
+  homeLabel,
+  notFoundText,
+  unexpectedText,
 }) => {
   const navigate = useNavigate();
   const routeError = useRouteError() as any;
   const isNotFound = !routeError || routeError?.status === 404;
+  const { mt } = useMuiTranslator();
+
+  const resolvedNotFound =
+    notFoundText || mt('sb_error_not_found', 'صفحه مورد نظر یافت نشد', 'Page not found');
+  const resolvedUnexpected =
+    unexpectedText || mt('sb_error_unexpected', 'خطای غیرمنتظره رخ داد', 'Unexpected error');
+  const resolvedHome =
+    homeLabel || mt('sb_error_home', 'بازگشت به صفحه اصلی', 'Home');
 
   return (
     <Box sx={{ py: 8, px: 2, textAlign: 'center' }}>
@@ -27,11 +36,11 @@ export const ErrorPage: React.FC<ErrorPageProps> = ({
         </Typography>
         <Typography variant="body1" color="text.secondary">
           {isNotFound
-            ? notFoundText
-            : routeError?.message || routeError?.statusText || unexpectedText}
+            ? resolvedNotFound
+            : routeError?.message || routeError?.statusText || resolvedUnexpected}
         </Typography>
         <Button variant="contained" onClick={() => navigate(homePath)}>
-          {homeLabel}
+          {resolvedHome}
         </Button>
       </Stack>
     </Box>

@@ -49,6 +49,7 @@ import {
   renderCountryFlagBadge,
   requestIpApi,
 } from './ipApiClient';
+import { useMuiTranslator } from './muiI18n';
 
 export interface WebsiteSummaryItem {
   softwareID: number;
@@ -219,9 +220,10 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
   onError,
 }) => {
   const theme = useTheme();
-  const isRtl = theme.direction === 'rtl';
-  const lang = (languageCode || (isRtl ? 'fa' : 'en')).toLowerCase();
-  const isFa = lang.startsWith('fa');
+  const { lang, isFa, mt } = useMuiTranslator(
+    languageCode,
+    theme.direction === 'rtl' ? 'rtl' : 'ltr'
+  );
 
   const apiConfig: IpServiceApiConfig = { apiBaseUrl, token, headers, fetcher };
 
@@ -378,25 +380,25 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
   const s = summaryData?.summary;
   const kpiCards = [
     {
-      label: isFa ? 'بازدید امروز (روزانه)' : 'Daily Visits',
+      label: mt('sb_visits_daily', 'بازدید امروز (روزانه)', 'Daily Visits'),
       value: s?.dailyVisits ?? 0,
       color: theme.palette.info.main,
       icon: <CalendarTodayRoundedIcon fontSize="small" />,
     },
     {
-      label: isFa ? 'بازدید هفتگی (۷ روز)' : 'Weekly Visits',
+      label: mt('sb_visits_weekly', 'بازدید هفتگی (۷ روز)', 'Weekly Visits'),
       value: s?.weeklyVisits ?? 0,
       color: theme.palette.success.main,
       icon: <DateRangeRoundedIcon fontSize="small" />,
     },
     {
-      label: isFa ? 'بازدید ماهانه (۳۰ روز)' : 'Monthly Visits',
+      label: mt('sb_visits_monthly', 'بازدید ماهانه (۳۰ روز)', 'Monthly Visits'),
       value: s?.monthlyVisits ?? 0,
       color: theme.palette.warning.main,
       icon: <CalendarMonthRoundedIcon fontSize="small" />,
     },
     {
-      label: isFa ? 'بازدید سالیانه (۳۶۵ روز)' : 'Yearly Visits',
+      label: mt('sb_visits_yearly', 'بازدید سالیانه (۳۶۵ روز)', 'Yearly Visits'),
       value: s?.yearlyVisits ?? 0,
       color: theme.palette.primary.main,
       icon: <EventNoteRoundedIcon fontSize="small" />,
@@ -414,20 +416,20 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
         <Box>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="h6" sx={{ fontWeight: 800 }}>
-              {title || (isFa ? 'آمار بازدید وب‌سایت و ردیابی IP / مرورگر' : 'Website Visit Analytics')}
+              {title || mt('sb_visits_title', 'آمار بازدید وب‌سایت و ردیابی IP / مرورگر', 'Website Visit Analytics')}
             </Typography>
             <Chip
               size="small"
               color="primary"
               variant="outlined"
               icon={<LanguageRoundedIcon />}
-              label={`${isFa ? 'کلید سایت' : 'Site Key'}: ${s?.softwareName || selectedSite}`}
+              label={`${mt('sb_visits_site_key', 'کلید سایت', 'Site Key')}: ${s?.softwareName || selectedSite}`}
             />
             <Chip
               size="small"
               color="secondary"
               variant="outlined"
-              label={`${isFa ? 'IP یکتا' : 'Unique IPs'}: ${s?.uniqueIPs ?? 0}`}
+              label={`${mt('sb_visits_unique_ips', 'IP یکتا', 'Unique IPs')}: ${s?.uniqueIPs ?? 0}`}
             />
           </Stack>
         </Box>
@@ -437,7 +439,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             <TextField
               select
               size="small"
-              label={isFa ? 'نام سایت (کلید آمار)' : 'Website Key'}
+              label={mt('sb_visits_site_selector', 'نام سایت (کلید آمار)', 'Website Key')}
               value={selectedSite}
               onChange={(e) => {
                 setSelectedSite(e.target.value);
@@ -445,7 +447,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               }}
               sx={{ minWidth: 200 }}
             >
-              <MenuItem value="ALL">{isFa ? 'همه سایت‌ها' : 'All Websites'}</MenuItem>
+              <MenuItem value="ALL">{mt('sb_visits_all_sites', 'همه سایت‌ها', 'All Websites')}</MenuItem>
               {websites.map((w) => (
                 <MenuItem key={w.softwareID} value={w.softwareCode}>
                   {w.softwareName || w.softwareCode} ({w.totalVisits})
@@ -465,7 +467,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             disabled={tracking}
             onClick={handleTrackCurrentVisit}
           >
-            {isFa ? 'ثبت بازدید من' : 'Track My Visit'}
+            {mt('sb_visits_track_me', 'ثبت بازدید من', 'Track My Visit')}
           </Button>
 
           <Button
@@ -475,7 +477,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             disabled={loading}
             onClick={loadAll}
           >
-            {isFa ? 'بروزرسانی' : 'Refresh'}
+            {mt('sb_visits_refresh', 'بروزرسانی', 'Refresh')}
           </Button>
         </Stack>
       </Stack>
@@ -530,7 +532,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                   <DevicesRoundedIcon fontSize="small" color="primary" />
                   <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                    {isFa ? 'مرورگرها و دستگاه‌های پربازدید' : 'Top Browsers & Devices'}
+                    {mt('sb_visits_top_browsers', 'مرورگرها و دستگاه‌های پربازدید', 'Top Browsers & Devices')}
                   </Typography>
                 </Stack>
                 <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -558,7 +560,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                   <PublicRoundedIcon fontSize="small" color="secondary" />
                   <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                    {isFa ? 'کشورهای بازدیدکننده' : 'Top Visitor Countries'}
+                    {mt('sb_visits_top_countries', 'کشورهای بازدیدکننده', 'Top Visitor Countries')}
                   </Typography>
                 </Stack>
                 <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -595,11 +597,11 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               <TextField
                 fullWidth
                 size="small"
-                placeholder={
-                  isFa
-                    ? 'جستجو بر اساس IP، شهر، کشور، ISP، مرورگر یا User-Agent...'
-                    : 'Search IP, city, country, ISP, browser...'
-                }
+                placeholder={mt(
+                  'sb_visits_search_placeholder',
+                  'جستجو بر اساس IP، شهر، کشور، ISP، مرورگر یا User-Agent...',
+                  'Search IP, city, country, ISP, browser...'
+                )}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 slotProps={{
@@ -617,7 +619,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               <TextField
                 fullWidth
                 size="small"
-                label={isFa ? 'فیلتر کد کشور (مثلاً IR)' : 'Country Code'}
+                label={mt('sb_visits_filter_country', 'فیلتر کد کشور (مثلاً IR)', 'Country Code')}
                 value={countryFilter}
                 onChange={(e) => {
                   setCountryFilter(e.target.value.toUpperCase());
@@ -630,7 +632,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               <TextField
                 fullWidth
                 size="small"
-                label={isFa ? 'فیلتر مرورگر' : 'Browser Filter'}
+                label={mt('sb_visits_filter_browser', 'فیلتر مرورگر', 'Browser Filter')}
                 value={browserFilter}
                 onChange={(e) => {
                   setBrowserFilter(e.target.value);
@@ -644,14 +646,14 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>{isFa ? 'آدرس IP' : 'IP Address'}</TableCell>
-                  <TableCell>{isFa ? 'موقعیت جغرافیایی' : 'Location'}</TableCell>
-                  <TableCell>{isFa ? 'مرورگر / سیستم‌عامل / دستگاه' : 'Browser & OS'}</TableCell>
-                  <TableCell align="center">{isFa ? 'تعداد بازدید (کل)' : 'Total Visits'}</TableCell>
-                  <TableCell align="center">{isFa ? 'روز / هفته / ماه / سال' : 'D / W / M / Y'}</TableCell>
-                  <TableCell>{isFa ? 'آخرین بازدید' : 'Last Visit'}</TableCell>
-                  <TableCell>{isFa ? 'وضعیت' : 'Status'}</TableCell>
-                  <TableCell align="center">{isFa ? 'جزئیات شخص' : 'Details'}</TableCell>
+                  <TableCell>{mt('sb_visits_col_ip', 'آدرس IP', 'IP Address')}</TableCell>
+                  <TableCell>{mt('sb_visits_col_location', 'موقعیت جغرافیایی', 'Location')}</TableCell>
+                  <TableCell>{mt('sb_visits_col_browser', 'مرورگر / سیستم‌عامل / دستگاه', 'Browser & OS')}</TableCell>
+                  <TableCell align="center">{mt('sb_visits_col_total', 'تعداد بازدید (کل)', 'Total Visits')}</TableCell>
+                  <TableCell align="center">{mt('sb_visits_col_dwmy', 'روز / هفته / ماه / سال', 'D / W / M / Y')}</TableCell>
+                  <TableCell>{mt('sb_visits_col_last_visit', 'آخرین بازدید', 'Last Visit')}</TableCell>
+                  <TableCell>{mt('sb_visits_col_status', 'وضعیت', 'Status')}</TableCell>
+                  <TableCell align="center">{mt('sb_visits_col_details', 'جزئیات شخص', 'Details')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -659,9 +661,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
                   <TableRow>
                     <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                       <Typography variant="body2" color="text.secondary">
-                        {isFa
-                          ? 'هنوز بازدیدی برای این سایت ثبت نشده است.'
-                          : 'No visits recorded for this website yet.'}
+                        {mt('sb_visits_empty', 'هنوز بازدیدی برای این سایت ثبت نشده است.', 'No visits recorded for this website yet.')}
                       </Typography>
                     </TableCell>
                   </TableRow>
@@ -725,15 +725,13 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
                           color={!row.isActive || !row.isVisible ? 'error' : row.riskScore >= 60 ? 'warning' : 'success'}
                           label={
                             !row.isActive || !row.isVisible
-                              ? isFa
-                                ? 'مسدود'
-                                : 'Blocked'
+                              ? mt('sb_visits_blocked', 'مسدود', 'Blocked')
                               : row.riskLevel || 'Clean'
                           }
                         />
                       </TableCell>
                       <TableCell align="center" onClick={(e) => e.stopPropagation()}>
-                        <Tooltip title={isFa ? 'مشاهده جزئیات بازدید برحسب IP و User-Agent' : 'Inspect visitor'}>
+                        <Tooltip title={mt('sb_visits_inspect_tooltip', 'مشاهده جزئیات بازدید برحسب IP و User-Agent', 'Inspect visitor')}>
                           <IconButton size="small" color="primary" onClick={() => openVisitorDetail(row)}>
                             <VisibilityRoundedIcon fontSize="small" />
                           </IconButton>
@@ -758,7 +756,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
                 setPage(1);
               }}
               languageCode={lang}
-              itemLabel={isFa ? 'بازدیدکننده' : 'visitors'}
+              itemLabel={mt('sb_visits_item_label', 'بازدیدکننده', 'visitors')}
               disabled={loading}
             />
           </Box>
@@ -776,7 +774,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             {renderCountryFlagBadge(detailTarget?.countryCode, detailTarget?.country, 'md')}
             <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              {isFa ? 'جزئیات بازدید شخص:' : 'Visitor Details:'}{' '}
+              {mt('sb_visits_detail_title', 'جزئیات بازدید شخص:', 'Visitor Details:')}{' '}
               <Box component="span" sx={{ fontFamily: MONO_FONT }}>
                 {detailTarget?.public_IP}
               </Box>
@@ -789,12 +787,12 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             <Stack spacing={2.5}>
               <Grid container spacing={1.5}>
                 {[
-                  { label: isFa ? 'کل بازدیدها' : 'Total', val: detailData.summary.totalVisits },
-                  { label: isFa ? 'امروز' : 'Daily', val: detailData.summary.dailyVisits },
-                  { label: isFa ? 'هفته' : 'Weekly', val: detailData.summary.weeklyVisits },
-                  { label: isFa ? 'ماه' : 'Monthly', val: detailData.summary.monthlyVisits },
-                  { label: isFa ? 'سال' : 'Yearly', val: detailData.summary.yearlyVisits },
-                  { label: isFa ? 'تعداد مرورگر/UA' : 'User-Agents', val: detailData.summary.distinctUserAgents },
+                  { label: mt('sb_visits_metric_total', 'کل بازدیدها', 'Total'), val: detailData.summary.totalVisits },
+                  { label: mt('sb_visits_metric_daily', 'امروز', 'Daily'), val: detailData.summary.dailyVisits },
+                  { label: mt('sb_visits_metric_weekly', 'هفته', 'Weekly'), val: detailData.summary.weeklyVisits },
+                  { label: mt('sb_visits_metric_monthly', 'ماه', 'Monthly'), val: detailData.summary.monthlyVisits },
+                  { label: mt('sb_visits_metric_yearly', 'سال', 'Yearly'), val: detailData.summary.yearlyVisits },
+                  { label: mt('sb_visits_metric_ua', 'تعداد مرورگر/UA', 'User-Agents'), val: detailData.summary.distinctUserAgents },
                 ].map((m) => (
                   <Grid key={m.label} size={{ xs: 4, sm: 2 }}>
                     <Card variant="outlined">
@@ -814,19 +812,17 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               <Divider />
 
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                {isFa
-                  ? 'تفکیک مرورگرها و User-Agentهای استفاده‌شده توسط این IP'
-                  : 'Visits grouped by User-Agent for this IP'}
+                {mt('sb_visits_ua_breakdown', 'تفکیک مرورگرها و User-Agentهای استفاده‌شده توسط این IP', 'Visits grouped by User-Agent for this IP')}
               </Typography>
               <TableContainer>
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>{isFa ? 'مرورگر' : 'Browser'}</TableCell>
-                      <TableCell>{isFa ? 'سیستم‌عامل / دستگاه' : 'OS / Device'}</TableCell>
-                      <TableCell align="center">{isFa ? 'تعداد بازدید' : 'Visits'}</TableCell>
-                      <TableCell align="center">{isFa ? 'روز / هفته / ماه / سال' : 'D/W/M/Y'}</TableCell>
-                      <TableCell>{isFa ? 'User-Agent' : 'User-Agent'}</TableCell>
+                      <TableCell>{mt('sb_visits_ua_col_browser', 'مرورگر', 'Browser')}</TableCell>
+                      <TableCell>{mt('sb_visits_ua_col_os', 'سیستم‌عامل / دستگاه', 'OS / Device')}</TableCell>
+                      <TableCell align="center">{mt('sb_visits_ua_col_visits', 'تعداد بازدید', 'Visits')}</TableCell>
+                      <TableCell align="center">{mt('sb_visits_ua_col_dwmy', 'روز / هفته / ماه / سال', 'D/W/M/Y')}</TableCell>
+                      <TableCell>User-Agent</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -865,7 +861,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               </TableContainer>
 
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                {isFa ? 'تاریخچه آخرین بازدیدها' : 'Recent Visit Events'}
+                {mt('sb_visits_recent_events', 'تاریخچه آخرین بازدیدها', 'Recent Visit Events')}
               </Typography>
               <Stack spacing={0.75} sx={{ maxHeight: 200, overflowY: 'auto' }}>
                 {detailData.recentVisits.map((ev) => (
@@ -895,7 +891,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDetailTarget(null)}>
-            {isFa ? 'بستن' : 'Close'}
+            {mt('sb_common_close', 'بستن', 'Close')}
           </Button>
         </DialogActions>
       </Dialog>

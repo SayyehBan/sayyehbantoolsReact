@@ -19,6 +19,7 @@ import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
 import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
 import { THEME_PRESETS } from './theme';
 import { useThemeContext } from './ThemeContext';
+import { useMuiTranslator } from './muiI18n';
 
 export interface GatewayQuickPreset {
   label: string;
@@ -43,13 +44,17 @@ export const ThemeCustomizerPopover: React.FC<ThemeCustomizerPopoverProps> = ({
   gatewayUrl,
   routePrefix = '',
   showRoutePrefix = false,
-  routePrefixLabel = 'Route Prefix (e.g. diagnostics or empty)',
+  routePrefixLabel,
   quickPresets = [],
   onApplyConnection,
   onClearCache,
   onSuccessMessage,
 }) => {
   const { t } = useTranslation();
+  const { mt } = useMuiTranslator();
+  const resolvedPrefixLabel =
+    routePrefixLabel ||
+    mt('theme_route_prefix', 'پیشوند مسیر (مثلاً diagnostics یا خالی)', 'Route Prefix (e.g. diagnostics or empty)');
   const {
     themeMode,
     presetKey,
@@ -149,7 +154,7 @@ export const ThemeCustomizerPopover: React.FC<ThemeCustomizerPopoverProps> = ({
                 <TextField
                   size="small"
                   fullWidth
-                  label={routePrefixLabel}
+                  label={resolvedPrefixLabel}
                   value={prefix}
                   onChange={(e) => setPrefix(e.target.value)}
                   sx={{ direction: 'ltr' }}

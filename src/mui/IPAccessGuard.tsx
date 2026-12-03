@@ -4,6 +4,7 @@ import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import { IpServiceApiConfig, renderCountryFlagBadge } from './ipApiClient';
 import { IPAccessCheckResult } from './CountryIpSanctionsManager';
+import { useMuiTranslator } from './muiI18n';
 
 export interface IPAccessGuardProps extends IpServiceApiConfig {
   children: React.ReactNode;
@@ -26,10 +27,10 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
   token,
   headers,
   fetcher,
-  languageCode = 'fa',
+  languageCode,
   fallback,
 }) => {
-  const isFa = languageCode.toLowerCase().startsWith('fa');
+  const { mt } = useMuiTranslator(languageCode);
   const [blockedResult, setBlockedResult] = useState<IPAccessCheckResult | null>(null);
   const [checkTick, setCheckTick] = useState(0);
 
@@ -90,14 +91,16 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               {renderCountryFlagBadge(blockedResult.countryCode, blockedResult.countryCode, 'md')}
               <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                {isFa ? 'دسترسی مسدود شده است (403)' : 'Access Denied (403)'}
+                {mt('sb_guard_denied_title', 'دسترسی مسدود شده است (403)', 'Access Denied (403)')}
               </Typography>
             </Stack>
             <Typography variant="body2" color="text.secondary">
               {blockedResult.reason ||
-                (isFa
-                  ? 'دسترسی این آدرس IP یا کشور به این سامانه مسدود شده است.'
-                  : 'Access from this IP address or country is restricted.')}
+                mt(
+                  'sb_guard_denied_desc',
+                  'دسترسی این آدرس IP یا کشور به این سامانه مسدود شده است.',
+                  'Access from this IP address or country is restricted.'
+                )}
             </Typography>
             <Button
               size="small"
@@ -105,7 +108,7 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
               startIcon={<RefreshRoundedIcon />}
               onClick={() => setCheckTick((t) => t + 1)}
             >
-              {isFa ? 'بررسی مجدد' : 'Retry'}
+              {mt('sb_guard_retry', 'بررسی مجدد', 'Retry')}
             </Button>
           </Stack>
         </Paper>

@@ -20,6 +20,7 @@ import {
   DEFAULT_PAGE_SIZE_OPTIONS,
   buildPaginationTokens,
 } from '../utilities/pager';
+import { useMuiTranslator } from './muiI18n';
 
 export interface SayyehBanPaginationProps {
   /** Total number of matching records across all pages. */
@@ -85,16 +86,17 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
   sx,
 }) => {
   const theme = useTheme();
-  const isRtl = theme.direction === 'rtl';
+  const { isRtl: langIsRtl, mt } = useMuiTranslator(
+    languageCode,
+    theme.direction === 'rtl' ? 'rtl' : 'ltr'
+  );
+  const isRtl = theme.direction === 'rtl' || langIsRtl;
   const isDark =
     themeMode === 'night' || themeMode === 'dark'
       ? true
       : themeMode === 'day' || themeMode === 'light'
         ? false
         : theme.palette.mode === 'dark';
-
-  const lang = (languageCode || (isRtl ? 'fa' : 'en')).toLowerCase();
-  const isPersian = lang.startsWith('fa');
 
   const safePageSize = Math.max(1, Number(pageSize) || 10);
   const safeTotal = Math.max(0, Number(totalCount) || 0);
@@ -136,14 +138,23 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
     onPageChange(zeroBased ? clamped - 1 : clamped);
   };
 
-  const resolvedItemLabel = itemLabel ?? (isPersian ? 'رکورد' : 'items');
+  const resolvedItemLabel =
+    itemLabel ?? mt('sb_pagination_item_label', 'رکورد', 'items');
   const resolvedSummary =
     summaryText ??
-    (isPersian
-      ? `نمایش ${startItem} تا ${endItem} از ${safeTotal} ${resolvedItemLabel}`
-      : `Showing ${startItem}–${endItem} of ${safeTotal} ${resolvedItemLabel}`);
+    mt(
+      'sb_pagination_summary',
+      'نمایش {{start}} تا {{end}} از {{total}} {{label}}',
+      'Showing {{start}}–{{end}} of {{total}} {{label}}',
+      {
+        start: startItem,
+        end: endItem,
+        total: safeTotal,
+        label: resolvedItemLabel,
+      }
+    );
   const resolvedPageSizeLabel =
-    pageSizeLabel ?? (isPersian ? 'تعداد در صفحه' : 'Per page');
+    pageSizeLabel ?? mt('sb_pagination_per_page', 'تعداد در صفحه', 'Per page');
 
   const FirstIcon = isRtl ? LastPageRoundedIcon : FirstPageRoundedIcon;
   const LastIcon = isRtl ? FirstPageRoundedIcon : LastPageRoundedIcon;
@@ -259,7 +270,7 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
         }}
       >
         <ButtonBase
-          aria-label={isPersian ? 'صفحه اول' : 'First page'}
+          aria-label={mt('sb_pagination_first', 'صفحه اول', 'First page')}
           disabled={disabled || currentPage <= 1}
           onClick={() => emitPage(1)}
           sx={navBtnSx}
@@ -268,7 +279,7 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
         </ButtonBase>
 
         <ButtonBase
-          aria-label={isPersian ? 'صفحه قبل' : 'Previous page'}
+          aria-label={mt('sb_pagination_prev', 'صفحه قبل', 'Previous page')}
           disabled={disabled || currentPage <= 1}
           onClick={() => emitPage(currentPage - 1)}
           sx={navBtnSx}
@@ -329,7 +340,7 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
         })}
 
         <ButtonBase
-          aria-label={isPersian ? 'صفحه بعد' : 'Next page'}
+          aria-label={mt('sb_pagination_next', 'صفحه بعد', 'Next page')}
           disabled={disabled || currentPage >= totalPages}
           onClick={() => emitPage(currentPage + 1)}
           sx={navBtnSx}
@@ -338,7 +349,7 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
         </ButtonBase>
 
         <ButtonBase
-          aria-label={isPersian ? 'صفحه آخر' : 'Last page'}
+          aria-label={mt('sb_pagination_last', 'صفحه آخر', 'Last page')}
           disabled={disabled || currentPage >= totalPages}
           onClick={() => emitPage(totalPages)}
           sx={navBtnSx}
