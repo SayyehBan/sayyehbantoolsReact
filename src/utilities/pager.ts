@@ -1,3 +1,7 @@
+export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 150, 200] as const;
+
+export type PaginationToken = number | 'ellipsis-start' | 'ellipsis-end';
+
 export interface PagerResult {
   totalItems: number;
   currentPage: number;
@@ -10,6 +14,49 @@ export interface PagerResult {
   pages: number[];
   hasPreviousPage: boolean;
   hasNextPage: boolean;
+}
+
+/**
+ * Build compact pagination button tokens with at most `maxVisibleButtons` page numbers (default 5).
+ * When `totalPages <= maxVisibleButtons`, returns all pages 1..totalPages.
+ * When `totalPages > maxVisibleButtons`, inserts ellipsis (`...`) and anchors page 1 and/or `totalPages`.
+ */
+export function buildPaginationTokens(
+  totalPages: number,
+  currentPage: number,
+  maxVisibleButtons = 5
+): PaginationToken[] {
+  const safeTotal = Math.max(1, Math.floor(totalPages));
+  const safeMax = Math.max(5, Math.floor(maxVisibleButtons));
+  const safePage = Math.min(Math.max(1, Math.floor(currentPage)), safeTotal);
+
+  if (safeTotal <= safeMax) {
+    return Array.from({ length: safeTotal }, (_, i) => i + 1);
+  }
+
+  // Keep at most `safeMax` numeric buttons total (including 1 and safeTotal).
+  const edgeSpan = safeMax - 1; // e.g. 4 pages at start/end + 1 anchor on opposite end = 5 numbers
+  if (safePage <= edgeSpan - 1) {
+    const startPages = Array.from({ length: edgeSpan }, (_, i) => i + 1);
+    return [...startPages, 'ellipsis-end', safeTotal];
+  }
+
+  if (safePage >= safeTotal - (edgeSpan - 2)) {
+    const tailStart = safeTotal - edgeSpan + 1;
+    const endPages = Array.from({ length: edgeSpan }, (_, i) => tailStart + i);
+    return [1, 'ellipsis-start', ...endPages];
+  }
+
+  const innerCount = Math.max(1, safeMax - 2);
+  const half = Math.floor(innerCount / 2);
+  const midStart = Math.max(2, safePage - half);
+  const midEnd = Math.min(safeTotal - 1, midStart + innerCount - 1);
+  const middlePages: number[] = [];
+  for (let p = midStart; p <= midEnd; p++) {
+    middlePages.push(p);
+  }
+
+  return [1, 'ellipsis-start', ...middlePages, 'ellipsis-end', safeTotal];
 }
 
 /**

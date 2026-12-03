@@ -34,6 +34,8 @@ import {
   generateUniqueNumber,
   generate16ValueRandom,
   createPager,
+  buildPaginationTokens,
+  DEFAULT_PAGE_SIZE_OPTIONS,
   isValidHierarchyPath,
   getDocumentNumberPrefix,
   computeSha256Hex,
@@ -140,6 +142,13 @@ describe('Math, Generators, Validators, Utilities', () => {
     const pager = createPager(95, 3, 10, 5);
     assert.equal(pager.totalPages, 10);
     assert.deepEqual(pager.pages, [1, 2, 3, 4, 5]);
+
+    assert.deepEqual(DEFAULT_PAGE_SIZE_OPTIONS, [10, 25, 50, 100, 150, 200]);
+    assert.deepEqual(buildPaginationTokens(4, 2, 5), [1, 2, 3, 4]);
+    assert.deepEqual(buildPaginationTokens(5, 3, 5), [1, 2, 3, 4, 5]);
+    assert.deepEqual(buildPaginationTokens(12, 1, 5), [1, 2, 3, 4, 'ellipsis-end', 12]);
+    assert.deepEqual(buildPaginationTokens(12, 6, 5), [1, 'ellipsis-start', 5, 6, 7, 'ellipsis-end', 12]);
+    assert.deepEqual(buildPaginationTokens(12, 12, 5), [1, 'ellipsis-start', 9, 10, 11, 12]);
 
     const prefix = getDocumentNumberPrefix(2, new Date('2026-11-30T12:00:00Z'), 'shahanshahi');
     assert.equal(prefix, '258509');

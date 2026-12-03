@@ -125,7 +125,14 @@ export {
 } from './generators/randomValues';
 
 // General Utilities
-export { createPager, paginateArray, type PagerResult } from './utilities/pager';
+export {
+  DEFAULT_PAGE_SIZE_OPTIONS,
+  buildPaginationTokens,
+  createPager,
+  paginateArray,
+  type PaginationToken,
+  type PagerResult,
+} from './utilities/pager';
 export {
   isValidHierarchyPath,
   validateHierarchyPath,
