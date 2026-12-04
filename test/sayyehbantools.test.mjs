@@ -19,8 +19,17 @@ import {
   formatDateTime,
   formatDate,
   formatTime,
+  formatUtcIso,
+  parseUtcDateInput,
+  getLanguageTimeZone,
   getLocalizedYear,
   getPersianOccasion,
+  AuditImportanceLevel,
+  SayehBanAuditClient,
+  detectBrowserSummary,
+  recordEntityHistory,
+  fetchEntityHistoryPaged,
+  setEntityHistoryApproval,
   fetchCalendarDayBanner,
   createSqlI18nextBackendConfig,
   createSqlI18nextPostProcessor,
@@ -325,5 +334,112 @@ describe('Online Diagnostics & Origin Classification', () => {
     assert.equal(res.entries.length, 1);
     assert.equal(res.entries[0].translatedText, 'مرحبا {{user}}');
     assert.equal(res.entries[0].placeholderValid, true);
+  });
+
+  it('parses timezone-less SQL/ISO timestamps strictly as UTC and converts to target country timezone & language', () => {
+    const parsed = parseUtcDateInput('2026-11-30T03:06:13.1234567');
+    assert.equal(parsed?.toISOString(), '2026-11-30T03:06:13.123Z');
+    assert.equal(formatUtcIso('2026-11-30 03:06:13'), '2026-11-30T03:06:13.000Z');
+
+    // Iran (fa -> Asia/Tehran +03:30 => 06:36:13)
+    assert.equal(formatDateTime('2026-11-30T03:06:13.1234567', 'fa'), '۲۵۸۵/۰۹/۰۹ ۰۶:۳۶:۱۳');
+    assert.equal(getLanguageTimeZone('fa'), 'Asia/Tehran');
+    assert.equal(getLanguageTimeZone('en-GB'), 'Europe/London');
+    assert.equal(getLanguageTimeZone('de'), 'Europe/Berlin');
+    assert.equal(getLanguageTimeZone('ja'), 'Asia/Tokyo');
+
+    // Japan (Asia/Tokyo +09:00 => 12:06:13)
+    const jaStr = formatDateTime('2026-11-30T03:06:13', 'ja');
+    assert.match(jaStr, /12:06:13/);
+  });
+
+  it('records only important audit actions by IP with approval workflow', async () => {
+    const requests = [];
+    const client = new SayehBanAuditClient({
+      apiBaseUrl: 'http://localhost:8095',
+      serviceCode: 'react-api-language',
+      getActor: () => ({ userName: 'sayyehban_admin' }),
+      forwardToDiagnostics: false,
+      fetcher: async (url, init) => {
+        requests.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null });
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ auditId: 101, code: 200, message: 'OK' }),
+        };
+      },
+    });
+
+    // Normal/low-importance event must be skipped
+    const skipped = await client.recordImportantAction({
+      importanceLevel: AuditImportanceLevel.Normal,
+      actionType: 'View',
+      entityType: 'Page',
+      entityKey: 'Dashboard',
+      summary: 'Viewed dashboard',
+    });
+    assert.equal(skipped.code, 204);
+    assert.equal(requests.length, 0);
+
+    // Important action must be sent with actor & approval metadata
+    const recorded = await client.recordImportantAction({
+      importanceLevel: AuditImportanceLevel.Important,
+      actionType: 'Update',
+      entityType: 'TranslationKey',
+      entityKey: 'common_save',
+      summary: 'Updated translation key',
+      requiresApproval: true,
+    });
+    assert.equal(recorded.auditId, 101);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.actorUserName, 'sayyehban_admin');
+    assert.equal(requests[0].body.requiresApproval, true);
+    assert.equal(requests[0].body.isApproved, false);
+
+    const uaSummary = detectBrowserSummary('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36');
+    assert.equal(uaSummary.browser, 'Chrome');
+    assert.equal(uaSummary.os, 'Windows 10/11');
+    assert.equal(uaSummary.deviceType, 'Desktop');
+  });
+
+  it('supports schema-resilient table-based *History recording, querying, and approval', async () => {
+    const calls = [];
+    const cfg = {
+      apiBaseUrl: 'http://localhost:8095',
+      getActor: () => ({ userName: 'db_admin' }),
+      fetcher: async (url, init) => {
+        calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null });
+        if (String(url).includes('GetPaged')) {
+          return {
+            ok: true,
+            text: async () => JSON.stringify({ pageNumber: 1, pageSize: 15, totalCount: 1, items: [] }),
+          };
+        }
+        return {
+          ok: true,
+          text: async () => JSON.stringify({ historyId: 55, code: 200, message: 'OK' }),
+        };
+      },
+    };
+
+    const rec = await recordEntityHistory(cfg, {
+      historyTable: 'LanguagesCodeHistory',
+      entityId: 1,
+      entityKey: 'fa',
+      actionType: 'Update',
+      changesDescription: 'نام بومی: فارسی ← پارسی',
+    });
+    assert.equal(rec.historyId, 55);
+    assert.equal(calls[0].body.historyTable, 'LanguagesCodeHistory');
+    assert.equal(calls[0].body.actorUserName, 'db_admin');
+
+    const paged = await fetchEntityHistoryPaged(cfg, { historyTable: 'LanguagesCodeHistory' });
+    assert.equal(paged.totalCount, 1);
+
+    await setEntityHistoryApproval(cfg, {
+      historyTable: 'LanguagesCodeHistory',
+      historyId: 55,
+      isApproved: true,
+    });
+    assert.equal(calls[2].body.isApproved, true);
   });
 });

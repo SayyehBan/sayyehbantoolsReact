@@ -106,4 +106,15 @@ export {
   type IPAccessGuardProps,
 } from './IPAccessGuard';
 
+export {
+  AuditActivityHistory,
+  type AuditActivityHistoryProps,
+} from './AuditActivityHistory';
+
+export {
+  EntityHistoryViewer,
+  type EntityHistoryViewerProps,
+  type HistoryTableOption,
+} from './EntityHistoryViewer';
+
 export { renderCountryFlagBadge } from './ipApiClient';

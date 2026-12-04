@@ -1,5 +1,5 @@
 import { normalizeLanguageCode } from '../languages/validateLanguage';
-import { getPersianOccasion, miladiToShahanshahi } from './shahanshahi';
+import { getPersianOccasion, miladiToShahanshahi, parseDateInput } from './shahanshahi';
 
 export type CalendarOccasionScope = 0 | 1 | 2 | 3;
 export type CalendarHolidayType = 0 | 1 | 2 | 3;
@@ -123,7 +123,7 @@ function buildUrl(
 
 function toUtcIso(utcDate?: Date | string): string | undefined {
   if (!utcDate) return undefined;
-  const dt = utcDate instanceof Date ? utcDate : new Date(utcDate);
+  const dt = parseDateInput(utcDate);
   return Number.isNaN(dt.getTime()) ? undefined : dt.toISOString();
 }
 
@@ -195,7 +195,7 @@ export async function fetchCalendarDayBanner(
   }
 
   if (lang === 'fa') {
-    const dt = options.utcDate ? new Date(options.utcDate) : new Date();
+    const dt = options.utcDate ? parseDateInput(options.utcDate) : new Date();
     const shDate = miladiToShahanshahi(dt, {
       formatType: 1,
       persianDigits: options.nativeDigits ?? false,

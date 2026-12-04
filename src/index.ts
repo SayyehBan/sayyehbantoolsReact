@@ -70,6 +70,9 @@ export {
   type ShahanshahiFormatOptions,
 } from './dateTime/shahanshahi';
 export {
+  parseUtcDateInput,
+  getLanguageTimeZone,
+  formatUtcIso,
   formatLocalizedDateTime,
   formatDateTime,
   formatDate,
@@ -196,8 +199,53 @@ export {
 } from './hooks/useCalendarDayBanner';
 export { useDocumentDirection } from './hooks/useDocumentDirection';
 
+// Important Activity Audit History by IP (with Approval)
+export {
+  AuditImportanceLevel,
+  AuditApprovalStatus,
+  isImportantAuditLevel,
+  detectBrowserSummary,
+  buildAuditContextHeaders,
+  recordImportantActionWithConfig,
+  fetchAuditLogsPaged,
+  fetchAuditByIpSummary,
+  setAuditLogApproval,
+  getApprovalStatusMeta,
+  SayehBanAuditClient,
+  initSayehBanAudit,
+  getSayehBanAudit,
+  recordImportantAction,
+  recordEntityHistory,
+  fetchEntityHistoryPaged,
+  fetchEntityHistoryByIpSummary,
+  setEntityHistoryApproval,
+  type AuditEndpointsConfig,
+  type AuditClientConfig,
+  type ImportantActionInput,
+  type AuditLogRecordResult,
+  type AuditLogItem,
+  type AuditLogPagedQuery,
+  type AuditLogPagedResult,
+  type AuditLogIpSummaryMetrics,
+  type AuditLogIpSummaryResponse,
+  type AuditLogApprovalRequest,
+  type AuditLogApprovalResult,
+  type EntityHistoryEndpointsConfig,
+  type EntityHistoryRecordInput,
+  type EntityHistoryItem,
+  type EntityHistoryPagedQuery,
+  type EntityHistoryPagedResult,
+  type EntityHistoryIpSummaryMetrics,
+  type EntityHistoryIpSummaryResponse,
+  type EntityHistoryApprovalRequest,
+} from './audit';
+
 // Pure React Animated Components
 export { Search, type SearchProps } from './components/Search';
+export {
+  LocalizedDateTime,
+  type LocalizedDateTimeProps,
+} from './components/LocalizedDateTime';
 export {
   CalendarDayBanner,
   type CalendarDayBannerProps,

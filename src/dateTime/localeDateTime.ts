@@ -4,6 +4,7 @@ import { toNativeDigits } from '../converters/stringExtensions';
 import {
   getShahanshahiDateParts,
   miladiToShahanshahi,
+  parseDateInput,
   ShahanshahiFormatType,
 } from './shahanshahi';
 
@@ -29,15 +30,84 @@ export interface LocalizedDateTimeOptions {
   emptyFallback?: string;
 }
 
+const REGION_TIMEZONE_OVERRIDES: Record<string, string> = {
+  'en-gb': 'Europe/London',
+  'en-au': 'Australia/Sydney',
+  'en-ca': 'America/Toronto',
+  'en-in': 'Asia/Kolkata',
+  'en-nz': 'Pacific/Auckland',
+  'en-ie': 'Europe/Dublin',
+  'en-sg': 'Asia/Singapore',
+  'pt-br': 'America/Sao_Paulo',
+  'es-mx': 'America/Mexico_City',
+  'es-ar': 'America/Argentina/Buenos_Aires',
+  'es-co': 'America/Bogota',
+  'es-cl': 'America/Santiago',
+  'ar-ae': 'Asia/Dubai',
+  'ar-eg': 'Africa/Cairo',
+  'ar-iq': 'Asia/Baghdad',
+  'ar-lb': 'Asia/Beirut',
+  'ar-jo': 'Asia/Amman',
+  'ar-kw': 'Asia/Kuwait',
+  'ar-qa': 'Asia/Qatar',
+  'ar-bh': 'Asia/Bahrain',
+  'ar-om': 'Asia/Muscat',
+  'ar-ma': 'Africa/Casablanca',
+  'fr-ca': 'America/Toronto',
+  'fr-ch': 'Europe/Zurich',
+  'fr-be': 'Europe/Brussels',
+  'de-ch': 'Europe/Zurich',
+  'de-at': 'Europe/Vienna',
+  'zh-tw': 'Asia/Taipei',
+  'zh-hk': 'Asia/Hong_Kong',
+};
+
+/**
+ * Parse any UTC Date / ISO string (including timezone-less SQL DATETIME2 strings) / epoch timestamp as a Date.
+ */
+export function parseUtcDateInput(dateValue: Date | string | number | null | undefined): Date | null {
+  if (dateValue === null || dateValue === undefined || dateValue === '') {
+    return null;
+  }
+  const dt = parseDateInput(dateValue);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+/**
+ * Resolve the canonical IANA country timezone for a language or region code (e.g. 'fa' -> 'Asia/Tehran', 'en-GB' -> 'Europe/London').
+ */
+export function getLanguageTimeZone(lang = 'fa'): string {
+  const normalizedRegion = String(lang || '').trim().replace('_', '-').toLowerCase();
+  if (REGION_TIMEZONE_OVERRIDES[normalizedRegion]) {
+    return REGION_TIMEZONE_OVERRIDES[normalizedRegion];
+  }
+  const info = findLanguage(lang);
+  if (info?.defaultTimeZone) return info.defaultTimeZone;
+  return normalizeLanguageCode(lang, 'fa') === 'fa' ? 'Asia/Tehran' : 'UTC';
+}
+
+/**
+ * Convert any Date / SQL string / timestamp into a canonical UTC ISO-8601 string ending in 'Z'.
+ */
+export function formatUtcIso(dateValue: Date | string | number | null | undefined): string | null {
+  const dt = parseUtcDateInput(dateValue);
+  return dt ? dt.toISOString() : null;
+}
+
 function resolveTimeZone(langCode: string, timeZoneOpt: LocalizedDateTimeOptions['timeZone']): string | undefined {
   if (timeZoneOpt === 'local') return undefined;
   if (timeZoneOpt && timeZoneOpt !== 'country') return timeZoneOpt;
+  const normalizedRegion = String(langCode || '').trim().replace('_', '-').toLowerCase();
+  if (REGION_TIMEZONE_OVERRIDES[normalizedRegion]) {
+    return REGION_TIMEZONE_OVERRIDES[normalizedRegion];
+  }
   const info = findLanguage(langCode);
   return info?.defaultTimeZone ?? (normalizeLanguageCode(langCode) === 'fa' ? 'Asia/Tehran' : undefined);
 }
 
 /**
- * Format any Date / ISO string / timestamp according to the target language & country:
+ * Format any UTC Date / ISO string / timestamp according to the target language & country:
+ * - Timezone-less ISO strings from SQL/API (e.g. "2026-12-04T23:13:22") are always parsed as UTC.
  * - For Persian (`fa` / `fa-IR`): returns Shahanshahi date & Iran time (`Asia/Tehran`) with Persian numerals by default.
  * - For any other language: returns date & time formatted in that language's locale, native calendar, and country timezone.
  */
@@ -60,8 +130,8 @@ export function formatLocalizedDateTime(
     return emptyFallback;
   }
 
-  const dt = dateValue instanceof Date ? dateValue : new Date(dateValue);
-  if (Number.isNaN(dt.getTime())) {
+  const dt = parseUtcDateInput(dateValue);
+  if (!dt) {
     return String(dateValue);
   }
 
@@ -88,7 +158,8 @@ export function formatLocalizedDateTime(
   }
 
   const langInfo = findLanguage(lang);
-  const localeBase = langInfo?.regionCode ?? (lang.includes('-') ? lang : normalized);
+  const rawTrimmed = String(lang || '').trim().replace('_', '-');
+  const localeBase = rawTrimmed.includes('-') ? rawTrimmed : (langInfo?.regionCode ?? normalized);
   const locale =
     langInfo?.defaultCalendar && !localeBase.includes('-u-ca-')
       ? `${localeBase}-u-ca-${langInfo.defaultCalendar}`
@@ -116,7 +187,10 @@ export function formatLocalizedDateTime(
       : formatted;
   } catch {
     try {
-      return dt.toLocaleString(localeBase);
+      const fallbackFormatted = new Intl.DateTimeFormat(localeBase, intlOptions).format(dt);
+      return nativeDigits && langInfo?.hasNativeDigits
+        ? toNativeDigits(fallbackFormatted, langInfo.code)
+        : fallbackFormatted;
     } catch {
       return dt.toISOString();
     }
@@ -140,7 +214,7 @@ export function formatDateTime(
 }
 
 /**
- * Format only the date part in Shahanshahi (for Persian) or the target country's locale.
+ * Format only the date part in Shahanshahi (for Persian) or the target country's locale & timezone.
  */
 export function formatDate(
   dateValue: Date | string | number | null | undefined,
@@ -174,17 +248,19 @@ export function formatTime(
  */
 export function getLocalizedYear(lang = 'fa', dateInput: Date | string | number = new Date()): number | string {
   const normalized = normalizeLanguageCode(lang, 'fa');
-  const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const dt = parseUtcDateInput(dateInput) ?? new Date();
   if (normalized === 'fa') {
     return toNativeDigits(getShahanshahiDateParts(dt, 'Asia/Tehran').year, 'fa');
   }
   const langInfo = findLanguage(lang);
-  const localeBase = langInfo?.regionCode ?? normalized;
+  const rawTrimmed = String(lang || '').trim().replace('_', '-');
+  const localeBase = rawTrimmed.includes('-') ? rawTrimmed : (langInfo?.regionCode ?? normalized);
   const locale = langInfo?.defaultCalendar ? `${localeBase}-u-ca-${langInfo.defaultCalendar}` : localeBase;
+  const tz = resolveTimeZone(lang, 'country');
   try {
     return new Intl.DateTimeFormat(locale, {
       year: 'numeric',
-      ...(langInfo?.defaultTimeZone ? { timeZone: langInfo.defaultTimeZone } : {}),
+      ...(tz ? { timeZone: tz } : {}),
     }).format(dt);
   } catch {
     return dt.getFullYear();

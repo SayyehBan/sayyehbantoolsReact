@@ -167,7 +167,21 @@ export function parseDateInput(input: Date | string | number): Date {
   if (input instanceof Date) return input;
   if (typeof input === 'number') return new Date(input);
   const str = String(input).trim();
-  // Normalize ISO strings without explicit timezone offset if needed, or let Date parse normally
+  if (!str) return new Date(NaN);
+
+  // If the string is a SQL/ISO timestamp without an explicit timezone offset (e.g. "2026-12-04T23:13:22.1234567"
+  // or "2026-12-04 23:13:22"), treat it strictly as UTC rather than browser local time.
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (dateOnlyMatch) {
+    return new Date(`${str}T00:00:00.000Z`);
+  }
+
+  const naiveIsoMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?$/.exec(str);
+  if (naiveIsoMatch) {
+    const ms = naiveIsoMatch[3] ? `.${naiveIsoMatch[3].slice(0, 3).padEnd(3, '0')}` : '';
+    return new Date(`${naiveIsoMatch[1]}T${naiveIsoMatch[2]}${ms}Z`);
+  }
+
   return new Date(str);
 }
 
