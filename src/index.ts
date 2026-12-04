@@ -252,6 +252,8 @@ export {
   parseStrictAiJsonDictionary,
   testAiConnection,
   translateItemsDirect,
+  saveAiTranslationsToLanguageDb,
+  type SaveAiTranslationsToLanguageDbOptions,
   type AiProviderType,
   type AiAuthMode,
   type AiProviderPreset,

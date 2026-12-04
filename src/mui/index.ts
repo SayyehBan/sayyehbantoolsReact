@@ -105,3 +105,5 @@ export {
   IPAccessGuard,
   type IPAccessGuardProps,
 } from './IPAccessGuard';
+
+export { renderCountryFlagBadge } from './ipApiClient';

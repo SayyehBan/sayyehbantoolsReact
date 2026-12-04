@@ -488,7 +488,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 <TextField
                   size="small"
                   fullWidth
-                  label="مدل (مثلاً grok-3-mini, gemini-2.5-flash)"
+                  label="مدل (مثلاً gemini-3-flash-preview, grok-3-mini)"
                   value={editingProfile.modelName}
                   onChange={(e) => setEditingProfile((f) => ({ ...f, modelName: e.target.value }))}
                 />
@@ -513,6 +513,23 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 />
               </Grid>
             </Grid>
+
+            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
+              <Typography variant="caption" color="text.secondary">
+                مدل‌های پیشنهادی:
+              </Typography>
+              {(AI_PROVIDER_PRESETS[editingProfile.providerType]?.suggestedModels || []).map((m) => (
+                <Chip
+                  key={m}
+                  size="small"
+                  clickable
+                  variant={editingProfile.modelName === m ? 'filled' : 'outlined'}
+                  color={editingProfile.modelName === m ? 'secondary' : 'default'}
+                  label={m}
+                  onClick={() => setEditingProfile((f) => ({ ...f, modelName: m }))}
+                />
+              ))}
+            </Stack>
 
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
               <Button

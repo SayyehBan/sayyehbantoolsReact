@@ -20,10 +20,15 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
     label: 'Google Gemini',
     shortLabel: 'Gemini',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.5-flash',
-    suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    defaultModel: 'gemini-3-flash-preview',
+    suggestedModels: [
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite',
+      'gemini-3.1-pro-preview',
+      'gemini-2.5-flash',
+    ],
     defaultAuthMode: 'ApiKey',
-    keyHint: 'AIza...',
+    keyHint: 'AIza... / AQ...',
   },
   openai: {
     type: 'openai',
@@ -238,6 +243,27 @@ function buildSystemPrompt(
   return extra ? `${base} Additional instructions from user: ${extra}` : base;
 }
 
+const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchWithRateLimitRetry(
+  fetcher: typeof fetch,
+  url: string,
+  init: RequestInit,
+  maxRetries = 2
+): Promise<Response> {
+  let attempt = 0;
+  while (true) {
+    const res = await fetcher(url, init);
+    if (res.status !== 429 || attempt >= maxRetries) {
+      return res;
+    }
+    const retryAfter = Number(res.headers.get('retry-after') || '0');
+    const delay = retryAfter > 0 ? Math.min(retryAfter * 1000, 6000) : 1500 * (attempt + 1);
+    await sleepMs(delay);
+    attempt++;
+  }
+}
+
 async function callDirectAiProvider(
   profile: AiAgentProfile,
   sourceLang: string,
@@ -266,7 +292,7 @@ async function callDirectAiProvider(
       headers['x-goog-api-key'] = secret;
     }
 
-    const res = await fetcher(endpoint, {
+    const res = await fetchWithRateLimitRetry(fetcher, endpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -281,7 +307,11 @@ async function callDirectAiProvider(
 
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(`Gemini HTTP ${res.status}: ${text.slice(0, 240)}`);
+      const quotaHint =
+        res.status === 429
+          ? ' (سهمیه/محدودیت نرخ این مدل پر شده یا در پلن رایگان صفر است؛ مدل‌های gemini-3-flash-preview یا gemini-3.1-flash-lite را امتحان کنید)'
+          : '';
+      throw new Error(`Gemini HTTP ${res.status}${quotaHint}: ${text.slice(0, 240)}`);
     }
     const json = JSON.parse(text);
     const rawContent = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
@@ -293,7 +323,7 @@ async function callDirectAiProvider(
     ? baseUrl
     : `${baseUrl}/chat/completions`;
 
-  const res = await fetcher(endpoint, {
+  const res = await fetchWithRateLimitRetry(fetcher, endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -437,6 +467,9 @@ export async function translateItemsDirect(
 
       completedSteps++;
       options.onProgress?.({ completedSteps, totalSteps, languageCode: targetLang });
+      if (completedSteps < totalSteps) {
+        await sleepMs(350);
+      }
     }
   }
 
@@ -447,5 +480,66 @@ export async function translateItemsDirect(
     sourceLanguage: sourceLang,
     entries,
     warnings,
+  };
+}
+
+export interface SaveAiTranslationsToLanguageDbOptions {
+  gatewayUrl: string;
+  serviceCode: string;
+  entries: AiTranslatedEntryResult[];
+  context: {
+    sourceLanguage: string;
+    providerType: AiProviderType;
+    modelName: string;
+  };
+  languagePrefix?: string;
+  token?: string | null;
+  fetcher?: typeof fetch;
+}
+
+/**
+ * Shared helper that persists AiTranslationAgent entries directly into API_Language BulkUpsert.
+ */
+export async function saveAiTranslationsToLanguageDb(
+  opts: SaveAiTranslationsToLanguageDbOptions
+): Promise<{ savedCount: number; message: string }> {
+  const base = (opts.gatewayUrl || '').trim().replace(/\/+$/, '');
+  const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
+  const url = `${base}${prefix}/api/I18nTranslations/BulkUpsert`;
+
+  const items = opts.entries.map((e) => ({
+    translationKey: e.key,
+    category: e.category || 'general',
+    defaultFa: e.defaultFa || (opts.context.sourceLanguage === 'fa' ? e.sourceText : ''),
+    defaultEn: e.defaultEn || (opts.context.sourceLanguage === 'en' ? e.sourceText : ''),
+    languageCode: e.languageCode,
+    translatedText: e.translatedText,
+    sourceType: `DirectAgent:${opts.context.providerType}`,
+    aiProviderName: `${opts.context.providerType}:${opts.context.modelName}`,
+    isApproved: true,
+    serviceCodes: e.serviceCodes?.length ? e.serviceCodes : [opts.serviceCode],
+  }));
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (opts.token) {
+    headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
+  }
+
+  const fetchFn = opts.fetcher || fetch;
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ items }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.message || data?.Message || `HTTP ${res.status}`);
+  }
+  return {
+    savedCount: data?.affectedCount ?? items.length,
+    message: data?.message?.message || `${items.length} ترجمه در LanguageDB ذخیره شد.`,
   };
 }

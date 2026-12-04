@@ -189,7 +189,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                             <LanguageFlag languageCode={code} width={20} height={15} />
                             <Chip size="small" label={code.toUpperCase()} color="primary" />
-                            <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}>
                               {item.title || '—'}
                             </Typography>
                           </Stack>
