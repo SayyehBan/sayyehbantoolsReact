@@ -1,6 +1,6 @@
 {
   "name": "@sayyehban/sayyehbantools",
-  "version": "6.1.4",
+  "version": "6.1.5",
   "description": "Comprehensive React UI components, animated CRUD interactions, Shahanshahi & multi-locale date/time utilities, and SayehBan helper tools.",
   "license": "MIT",
   "author": "SayyehBan",
@@ -39,7 +39,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsc --declaration --emitDeclarationOnly --noEmit false --outDir dist --rootDir src",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs"
@@ -132,9 +132,9 @@
     "react-router-dom": "^7.18.7",
     "react-toastify": "^11.2.0",
     "stylis": "^4.4.0",
-    "stylis-plugin-rtl": "^2.0.2",
+    "stylis-plugin-rtl": "^2.1.1",
     "tsup": "^9.0.0",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   },
   "allowScripts": {
     "esbuild@0.28.2": true

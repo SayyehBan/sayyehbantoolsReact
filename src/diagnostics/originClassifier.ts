@@ -7,7 +7,7 @@ import {
 } from './types';
 
 export const SAYYEHBAN_REACT_PACKAGE_NAME = '@sayyehban/sayyehbantools';
-export const SAYYEHBAN_REACT_PACKAGE_VERSION = '6.2.1';
+export const SAYYEHBAN_REACT_PACKAGE_VERSION = '6.1.5';
 
 function looksLikePackageFrame(value: string): boolean {
   const lower = value.toLowerCase();

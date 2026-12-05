@@ -7,7 +7,8 @@ export default defineConfig({
     'redux/index': 'src/redux/index.ts',
   },
   format: ['esm', 'cjs'],
-  dts: true,
+  // TS 7 does not expose the legacy compiler API required by rollup-plugin-dts; emit .d.ts via tsc in package.json build script.
+  dts: false,
   splitting: true,
   sourcemap: true,
   clean: true,
