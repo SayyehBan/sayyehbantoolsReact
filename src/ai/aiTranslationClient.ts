@@ -491,6 +491,8 @@ export interface SaveAiTranslationsToLanguageDbOptions {
     sourceLanguage: string;
     providerType: AiProviderType;
     modelName: string;
+    isApproved?: boolean;
+    applyToAllSharedServices?: boolean;
   };
   languagePrefix?: string;
   token?: string | null;
@@ -499,6 +501,7 @@ export interface SaveAiTranslationsToLanguageDbOptions {
 
 /**
  * Shared helper that persists AiTranslationAgent entries directly into API_Language BulkUpsert.
+ * Defaults to pending approval (`isApproved: false`) so translations can be verified before locking.
  */
 export async function saveAiTranslationsToLanguageDb(
   opts: SaveAiTranslationsToLanguageDbOptions
@@ -507,18 +510,27 @@ export async function saveAiTranslationsToLanguageDb(
   const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
   const url = `${base}${prefix}/api/I18nTranslations/BulkUpsert`;
 
-  const items = opts.entries.map((e) => ({
-    translationKey: e.key,
-    category: e.category || 'general',
-    defaultFa: e.defaultFa || (opts.context.sourceLanguage === 'fa' ? e.sourceText : ''),
-    defaultEn: e.defaultEn || (opts.context.sourceLanguage === 'en' ? e.sourceText : ''),
-    languageCode: e.languageCode,
-    translatedText: e.translatedText,
-    sourceType: `DirectAgent:${opts.context.providerType}`,
-    aiProviderName: `${opts.context.providerType}:${opts.context.modelName}`,
-    isApproved: true,
-    serviceCodes: e.serviceCodes?.length ? e.serviceCodes : [opts.serviceCode],
-  }));
+  const isApproved = opts.context.isApproved ?? false;
+  const shareAll = opts.context.applyToAllSharedServices ?? false;
+
+  const items = opts.entries.map((e) => {
+    const baseServices = e.serviceCodes?.length ? e.serviceCodes : [opts.serviceCode];
+    const serviceCodes = shareAll
+      ? Array.from(new Set([...baseServices, 'sayyehbantools']))
+      : baseServices;
+    return {
+      translationKey: e.key,
+      category: e.category || 'general',
+      defaultFa: e.defaultFa || (opts.context.sourceLanguage === 'fa' ? e.sourceText : ''),
+      defaultEn: e.defaultEn || (opts.context.sourceLanguage === 'en' ? e.sourceText : ''),
+      languageCode: e.languageCode,
+      translatedText: e.translatedText,
+      sourceType: `DirectAgent:${opts.context.providerType}`,
+      aiProviderName: `${opts.context.providerType}:${opts.context.modelName}`,
+      isApproved,
+      serviceCodes,
+    };
+  });
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -542,4 +554,54 @@ export async function saveAiTranslationsToLanguageDb(
     savedCount: data?.affectedCount ?? items.length,
     message: data?.message?.message || `${items.length} ترجمه در LanguageDB ذخیره شد.`,
   };
+}
+
+/**
+ * Loads translation keys for a service from API_Language so any React site can populate AiTranslationAgent.
+ */
+export async function fetchLanguageDbKeysForAgent(opts: {
+  gatewayUrl: string;
+  serviceCode?: string;
+  languageCode?: string;
+  onlyMissing?: boolean;
+  search?: string;
+  pageSize?: number;
+  languagePrefix?: string;
+  token?: string | null;
+  fetcher?: typeof fetch;
+}): Promise<AiTranslationInputItem[]> {
+  const base = (opts.gatewayUrl || '').trim().replace(/\/+$/, '');
+  const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
+  const qs = new URLSearchParams({
+    languageCode: opts.languageCode || 'en',
+    onlyMissing: String(Boolean(opts.onlyMissing)),
+    pageNumber: '1',
+    pageSize: String(opts.pageSize || 100),
+  });
+  if (opts.serviceCode && opts.serviceCode !== 'all') qs.set('serviceCode', opts.serviceCode);
+  if (opts.search?.trim()) qs.set('search', opts.search.trim());
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (opts.token) {
+    headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
+  }
+
+  const res = await (opts.fetcher || fetch)(`${base}${prefix}/api/I18nTranslations/KeysPaged?${qs.toString()}`, {
+    headers,
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const rows: any[] = Array.isArray(data?.items) ? data.items : [];
+  return rows.map((r) => ({
+    key: r.translationKey,
+    category: r.category || 'general',
+    text: r.defaultFa || r.defaultEn || r.translationKey,
+    defaultFa: r.defaultFa || '',
+    defaultEn: r.defaultEn || '',
+    serviceCodes: r.serviceCodes || [],
+    textByLang: {
+      ...(r.defaultFa ? { fa: r.defaultFa } : {}),
+      ...(r.defaultEn ? { en: r.defaultEn } : {}),
+    },
+  }));
 }

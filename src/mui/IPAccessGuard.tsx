@@ -8,21 +8,68 @@ import { useMuiTranslator } from './muiI18n';
 
 export interface IPAccessGuardProps extends IpServiceApiConfig {
   children: React.ReactNode;
-  /** IP address to verify (if omitted, uses CheckIPAccess with `ip` query or skips if empty). */
+  /** IP address to verify; when omitted, detects visitor public IP automatically. */
   ip?: string;
+  /** Website / service code used for automatic entry visit logging (e.g. "react-api-language"). */
+  siteName?: string;
+  /** Automatically logs visitor arrival to /SiteVisits/Track once per session. Defaults to true when siteName is set. */
+  autoTrackVisit?: boolean;
   /** Language code ('fa' | 'en'). */
   languageCode?: string;
   /** Custom fallback component when access is denied (403). */
   fallback?: (result: IPAccessCheckResult) => React.ReactNode;
 }
 
+interface DetectedVisitorGeo {
+  ip: string;
+  countryCode?: string | null;
+  country?: string | null;
+  city?: string | null;
+}
+
+async function detectPublicVisitor(fetcher: typeof fetch): Promise<DetectedVisitorGeo | null> {
+  const withTimeout = async (url: string, ms = 3500) => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), ms) : null;
+    try {
+      const res = await fetcher(url, { signal: controller?.signal });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  const ipWho = await withTimeout('https://ipwho.is/');
+  if (ipWho && ipWho.success !== false && typeof ipWho.ip === 'string' && ipWho.ip.trim()) {
+    return {
+      ip: ipWho.ip.trim(),
+      countryCode: ipWho.country_code || null,
+      country: ipWho.country || null,
+      city: ipWho.city || null,
+    };
+  }
+
+  const ipify = await withTimeout('https://api64.ipify.org?format=json');
+  if (ipify && typeof ipify.ip === 'string' && ipify.ip.trim()) {
+    return { ip: ipify.ip.trim() };
+  }
+
+  return null;
+}
+
 /**
- * Optional guard component that verifies IP/Country access against API_IP_Addresses.
+ * Optional guard component that verifies IP/Country access against API_IP_Addresses
+ * and automatically records visitor entry once per browser session.
  * When a country or IP is sanctioned/blocked, prevents rendering protected children.
  */
 export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
   children,
   ip,
+  siteName,
+  autoTrackVisit = true,
   apiBaseUrl = '/ip/api/v1',
   token,
   headers,
@@ -35,36 +82,83 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
   const [checkTick, setCheckTick] = useState(0);
 
   useEffect(() => {
-    if (!ip) {
-      setBlockedResult(null);
-      return;
-    }
     let cancelled = false;
     const fetchFn = fetcher || fetch;
     const cleanBase = (apiBaseUrl || '/ip/api/v1').replace(/\/+$/, '');
     const hdrs: Record<string, string> = { Accept: 'application/json', ...(headers || {}) };
     if (token) hdrs.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
 
-    fetchFn(`${cleanBase}/IPRestrictions/CheckIPAccess?ip=${encodeURIComponent(ip)}`, {
-      headers: hdrs,
-    })
-      .then(async (res) => {
-        const data = (await res.json()) as IPAccessCheckResult;
-        if (cancelled) return;
-        if (!res.ok || !data.isAllowed || !data.isActive || !data.isVisible) {
-          setBlockedResult(data);
-        } else {
-          setBlockedResult(null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setBlockedResult(null);
-      });
+    const run = async () => {
+      let resolvedIp = (ip || '').trim();
+      let geo: DetectedVisitorGeo | null = resolvedIp ? { ip: resolvedIp } : null;
 
+      if (!resolvedIp) {
+        geo = await detectPublicVisitor(fetchFn);
+        resolvedIp = geo?.ip || '';
+      }
+
+      if (cancelled) return;
+
+      let allowed = true;
+      if (resolvedIp) {
+        try {
+          const res = await fetchFn(
+            `${cleanBase}/IPRestrictions/CheckIPAccess?ip=${encodeURIComponent(resolvedIp)}`,
+            { headers: hdrs }
+          );
+          const data = (await res.json()) as IPAccessCheckResult;
+          if (cancelled) return;
+          if (!res.ok || !data.isAllowed || !data.isActive || !data.isVisible) {
+            allowed = false;
+            setBlockedResult(data);
+          } else {
+            setBlockedResult(null);
+          }
+        } catch {
+          if (!cancelled) setBlockedResult(null);
+        }
+      } else {
+        setBlockedResult(null);
+      }
+
+      if (!cancelled && allowed && autoTrackVisit && siteName && typeof window !== 'undefined') {
+        const trackKey = `sb_visit_tracked_${siteName}`;
+        const alreadyTracked = window.sessionStorage?.getItem(trackKey);
+        if (!alreadyTracked) {
+          window.sessionStorage?.setItem(trackKey, resolvedIp || '1');
+          const trackHeaders: Record<string, string> = {
+            ...hdrs,
+            'Content-Type': 'application/json',
+          };
+          fetchFn(`${cleanBase}/SiteVisits/Track`, {
+            method: 'POST',
+            headers: trackHeaders,
+            body: JSON.stringify({
+              softwareCode: siteName,
+              publicIP: resolvedIp || undefined,
+              countryCode: geo?.countryCode || undefined,
+              country: geo?.country || undefined,
+              city: geo?.city || undefined,
+              clientPlatform: 'Web',
+              clientLanguage: typeof navigator !== 'undefined' ? navigator.language : languageCode || 'fa',
+              clientTimezone:
+                typeof Intl !== 'undefined'
+                  ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                  : undefined,
+              userAgentString: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+            }),
+          }).catch(() => {
+            window.sessionStorage?.removeItem(trackKey);
+          });
+        }
+      }
+    };
+
+    run();
     return () => {
       cancelled = true;
     };
-  }, [ip, apiBaseUrl, token, checkTick]);
+  }, [ip, siteName, autoTrackVisit, apiBaseUrl, token, checkTick]);
 
   if (blockedResult) {
     if (fallback) return <>{fallback(blockedResult)}</>;

@@ -34,6 +34,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  Switch,
+  FormControlLabel,
 } from '@mui/material';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
@@ -46,6 +48,7 @@ import KeyRoundedIcon from '@mui/icons-material/KeyRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
+import CloudDownloadRoundedIcon from '@mui/icons-material/CloudDownloadRounded';
 import {
   AI_PROVIDER_PRESETS,
   AiAgentProfile,
@@ -54,9 +57,11 @@ import {
   AiTranslationInputItem,
   DEFAULT_AI_PROFILES_STORAGE_KEY,
   createAiProfile,
+  fetchLanguageDbKeysForAgent,
   loadAiProfiles,
   resolveItemSourceText,
   saveAiProfiles,
+  saveAiTranslationsToLanguageDb,
   testAiConnection,
   translateItemsDirect,
 } from '../ai/aiTranslationClient';
@@ -64,6 +69,7 @@ import { SUPPORTED_LANGUAGES_FALLBACK } from '../languages/supportedLanguages';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
+import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
 
 export interface AiTranslationAgentProps {
@@ -82,6 +88,16 @@ export interface AiTranslationAgentProps {
   preselectedKeys?: string[];
   /** Storage key in localStorage for the user's personal AI accounts */
   storageKey?: string;
+  /** Optional API Gateway base URL for auto-loading service keys & fallback saving across other React sites. */
+  gatewayUrl?: string;
+  /** Active React service code (e.g. "react-api-calendar", "react-ip-addresses", "react-api-language"). */
+  serviceCode?: string;
+  /** Optional path prefix before /api/I18nTranslations (e.g. "language"). */
+  languagePrefix?: string;
+  /** Optional Bearer JWT token for API_Language requests. */
+  token?: string | null;
+  /** Whether AI-generated translations default to Approved (false = Pending review before locking against delete). */
+  defaultApproveOnSave?: boolean;
   /** Callback to save all translated entries at once according to existing language codes */
   onSaveTranslations?: (
     entries: AiTranslatedEntryResult[],
@@ -90,6 +106,8 @@ export interface AiTranslationAgentProps {
       targetLanguages: string[];
       providerType: AiProviderType;
       modelName: string;
+      isApproved: boolean;
+      applyToAllSharedServices: boolean;
     }
   ) => Promise<void | { savedCount?: number; message?: string }>;
   title?: string;
@@ -111,9 +129,14 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   items = [],
   preselectedKeys,
   storageKey = DEFAULT_AI_PROFILES_STORAGE_KEY,
+  gatewayUrl,
+  serviceCode,
+  languagePrefix,
+  token,
+  defaultApproveOnSave = false,
   onSaveTranslations,
-  title = 'دستیار مستقیم ترجمه هوشمند (AI Agent)',
-  fabLabel = 'AI مترجم مستقیم',
+  title,
+  fabLabel,
   fabBottom = 24,
   iranFlagSrc,
 }) => {
@@ -132,6 +155,52 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   }, [languages]);
 
   const normalizedActiveLang = normalizeLanguageCode(activeLanguage || 'fa');
+  const { mt } = useMuiTranslator(normalizedActiveLang);
+  const resolvedTitle = title || mt('ai_agent_title', 'دستیار مستقیم ترجمه هوشمند (AI Agent)', 'Direct AI Translation Agent');
+  const resolvedFabLabel = fabLabel || mt('ai_agent_fab_label', 'AI مترجم مستقیم', 'Direct AI Translator');
+
+  // Auto-loaded DB items when host page didn't pass explicit items
+  const [remoteItems, setRemoteItems] = useState<AiTranslationInputItem[]>([]);
+  const [loadingRemoteItems, setLoadingRemoteItems] = useState(false);
+  const [saveAsApproved, setSaveAsApproved] = useState<boolean>(defaultApproveOnSave);
+  const [applyToAllSharedServices, setApplyToAllSharedServices] = useState<boolean>(true);
+  const effectiveItems = useMemo(
+    () => (items.length > 0 ? items : remoteItems),
+    [items, remoteItems]
+  );
+
+  const loadRemoteServiceKeys = async (onlyMissing = true) => {
+    if (!gatewayUrl) return;
+    setLoadingRemoteItems(true);
+    try {
+      const loaded = await fetchLanguageDbKeysForAgent({
+        gatewayUrl,
+        serviceCode: serviceCode || 'all',
+        languageCode: targetLangs[0] || 'en',
+        onlyMissing,
+        pageSize: 100,
+        languagePrefix,
+        token,
+      });
+      setRemoteItems(loaded);
+      if (loaded.length > 0) {
+        setInputMode(0);
+        setSelectedKeys(loaded.slice(0, 15).map((x) => x.key));
+      } else {
+        warningMessage(
+          mt(
+            'ai_agent_no_missing_found',
+            'کلید ترجمه‌نشده‌ای برای این سرویس یافت نشد؛ حالت همه کلیدها یا متن آزاد را امتحان کنید.',
+            'No missing keys found for this service; try loading all keys or free text.'
+          )
+        );
+      }
+    } catch (err: any) {
+      errorMessage(err?.message || 'خطا در دریافت کلیدها از LanguageDB');
+    } finally {
+      setLoadingRemoteItems(false);
+    }
+  };
 
   // Personal AI profiles stored locally per user
   const [profiles, setProfiles] = useState<AiAgentProfile[]>(() => loadAiProfiles(storageKey));
@@ -153,7 +222,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   );
   const [langSearch, setLangSearch] = useState('');
   const [customPrompt, setCustomPrompt] = useState('');
-  const [inputMode, setInputMode] = useState<number>(() => (items.length > 0 ? 0 : 1));
+  const [inputMode, setInputMode] = useState<number>(() => (effectiveItems.length > 0 ? 0 : 1));
   const [itemSearch, setItemSearch] = useState('');
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [manualText, setManualText] = useState(
@@ -177,15 +246,15 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
   // Sync preselected keys or items changes
   useEffect(() => {
-    if (items.length > 0) {
+    if (effectiveItems.length > 0) {
       setInputMode(0);
       if (preselectedKeys && preselectedKeys.length > 0) {
         setSelectedKeys(preselectedKeys);
       } else if (selectedKeys.length === 0) {
-        setSelectedKeys(items.slice(0, 10).map((i) => i.key));
+        setSelectedKeys(effectiveItems.slice(0, 10).map((i) => i.key));
       }
     }
-  }, [items, preselectedKeys]);
+  }, [effectiveItems, preselectedKeys]);
 
   const activeProfile = useMemo(
     () =>
@@ -198,8 +267,8 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
   const filteredItems = useMemo(() => {
     const q = itemSearch.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((it) => {
+    if (!q) return effectiveItems;
+    return effectiveItems.filter((it) => {
       const resolved = resolveItemSourceText(it, sourceLang).toLowerCase();
       return (
         it.key.toLowerCase().includes(q) ||
@@ -207,7 +276,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         (it.category || '').toLowerCase().includes(q)
       );
     });
-  }, [items, itemSearch, sourceLang]);
+  }, [effectiveItems, itemSearch, sourceLang]);
 
   const filteredTargetLanguages = useMemo(() => {
     const q = langSearch.trim().toLowerCase();
@@ -293,9 +362,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   };
 
   const buildInputItems = (): AiTranslationInputItem[] => {
-    if (inputMode === 0 && items.length > 0) {
+    if (inputMode === 0 && effectiveItems.length > 0) {
       const selectedSet = new Set(selectedKeys);
-      return items
+      return effectiveItems
         .filter((it) => selectedSet.has(it.key))
         .map((it) => ({
           ...it,
@@ -375,7 +444,17 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
   const handleSaveAllAtOnce = async () => {
     if (results.length === 0) return;
-    if (!onSaveTranslations) {
+    const prof = activeProfile || editingProfile;
+    const ctxPayload = {
+      sourceLanguage: sourceLang,
+      targetLanguages: targetLangs,
+      providerType: prof.providerType,
+      modelName: prof.modelName,
+      isApproved: saveAsApproved,
+      applyToAllSharedServices,
+    };
+
+    if (!onSaveTranslations && !gatewayUrl) {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(JSON.stringify(results, null, 2));
         successMessage('خروجی ترجمه‌ها در کلیپ‌بورد کپی شد (ذخیره‌ساز سفارشی برای این صفحه تعریف نشده است).');
@@ -383,18 +462,21 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
       return;
     }
 
-    const prof = activeProfile || editingProfile;
     setSavingAll(true);
     try {
-      const resp = await onSaveTranslations(results, {
-        sourceLanguage: sourceLang,
-        targetLanguages: targetLangs,
-        providerType: prof.providerType,
-        modelName: prof.modelName,
-      });
+      const resp = onSaveTranslations
+        ? await onSaveTranslations(results, ctxPayload)
+        : await saveAiTranslationsToLanguageDb({
+            gatewayUrl: gatewayUrl!,
+            serviceCode: serviceCode || 'sayyehbantools',
+            languagePrefix,
+            token,
+            entries: results,
+            context: ctxPayload,
+          });
       const msg =
         (resp && typeof resp === 'object' && resp.message) ||
-        `همه ${results.length} ترجمه با موفقیت به‌صورت یک‌جا ذخیره شدند.`;
+        `همه ${results.length} ترجمه با موفقیت به‌صورت یک‌جا ذخیره شدند (${saveAsApproved ? 'تأییدشده' : 'در انتظار تأیید'}).`;
       successMessage(msg);
     } catch (err: any) {
       errorMessage(err?.message || 'خطا در ذخیره یک‌جای ترجمه‌ها.');
@@ -720,12 +802,39 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
       {/* Item Selection (Single / Multi) or Free Text */}
       <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 2 }}>
-        <Tabs value={inputMode} onChange={(_e, v) => setInputMode(v)} sx={{ mb: 1.5 }}>
-          <Tab label={`انتخاب از آیتم‌های صفحه (${items.length})`} disabled={items.length === 0} />
-          <Tab label="متن آزاد (تکی یا چندخطی key=text)" />
-        </Tabs>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 1.5 }}>
+          <Tabs value={inputMode} onChange={(_e, v) => setInputMode(v)}>
+            <Tab
+              label={mt('ai_agent_tab_items', `انتخاب از آیتم‌های صفحه (${effectiveItems.length})`, `Select Items (${effectiveItems.length})`)}
+              disabled={effectiveItems.length === 0}
+            />
+            <Tab label={mt('ai_agent_tab_manual', 'متن آزاد (تکی یا چندخطی key=text)', 'Free Text (key=text)')} />
+          </Tabs>
 
-        {inputMode === 0 && items.length > 0 ? (
+          {gatewayUrl && items.length === 0 && (
+            <Stack direction="row" spacing={1}>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<CloudDownloadRoundedIcon />}
+                disabled={loadingRemoteItems}
+                onClick={() => loadRemoteServiceKeys(true)}
+              >
+                {mt('ai_agent_load_missing', 'بارگذاری کلیدهای گمشده سرویس', 'Load Missing Service Keys')}
+              </Button>
+              <Button
+                size="small"
+                variant="text"
+                disabled={loadingRemoteItems}
+                onClick={() => loadRemoteServiceKeys(false)}
+              >
+                {mt('ai_agent_load_all', 'بارگذاری همه کلیدها', 'Load All Keys')}
+              </Button>
+            </Stack>
+          )}
+        </Stack>
+
+        {inputMode === 0 && effectiveItems.length > 0 ? (
           <Stack spacing={1.25}>
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
@@ -830,6 +939,39 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         onChange={(e) => setCustomPrompt(e.target.value)}
       />
 
+      {/* Save Governance Options (Pending Review & Cross-Service Shared Distribution) */}
+      <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              checked={applyToAllSharedServices}
+              onChange={(e) => setApplyToAllSharedServices(e.target.checked)}
+            />
+          }
+          label={mt(
+            'ai_agent_share_all',
+            'اعمال مشترک در همه سرویس‌ها (sayyehbantools + سرویس فعلی)',
+            'Share across all services (sayyehbantools + current service)'
+          )}
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              color="success"
+              checked={saveAsApproved}
+              onChange={(e) => setSaveAsApproved(e.target.checked)}
+            />
+          }
+          label={
+            saveAsApproved
+              ? mt('ai_agent_save_approved', 'ذخیره به عنوان تأییدشده (محافظت‌شده از حذف)', 'Save as Approved (delete-protected)')
+              : mt('ai_agent_save_pending', 'ذخیره در حالت در انتظار تأیید (برای بررسی قبل از قفل حذف)', 'Save as Pending Approval (review first)')
+          }
+        />
+      </Stack>
+
       {/* Translate Action */}
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         <Button
@@ -931,7 +1073,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
           <AutoAwesomeRoundedIcon color="primary" />
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
-            {title}
+            {resolvedTitle}
           </Typography>
         </Stack>
         {agentBody}
@@ -942,7 +1084,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   return (
     <>
       {variant === 'floating' && (
-        <Tooltip title={fabLabel}>
+        <Tooltip title={resolvedFabLabel}>
           <Fab
             color="primary"
             variant="extended"
@@ -957,7 +1099,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             }}
           >
             <AutoAwesomeRoundedIcon />
-            <span>{fabLabel}</span>
+            <span>{resolvedFabLabel}</span>
           </Fab>
         </Tooltip>
       )}
@@ -967,7 +1109,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <AutoAwesomeRoundedIcon color="primary" />
-              <span>{title}</span>
+              <span>{resolvedTitle}</span>
             </Stack>
             <IconButton size="small" onClick={() => setOpen(false)}>
               <CloseRoundedIcon />

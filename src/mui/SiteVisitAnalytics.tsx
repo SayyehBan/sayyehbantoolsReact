@@ -188,6 +188,8 @@ export interface SiteVisitAnalyticsProps extends IpServiceApiConfig {
   allowSiteSelector?: boolean;
   /** Automatically record a visit ping for `siteName` when mounted. */
   autoTrackVisit?: boolean;
+  /** Optional manual track button (disabled by default because visits log automatically on site entry). */
+  showManualTrackButton?: boolean;
   /** Optional language code ('fa' | 'en'). */
   languageCode?: string;
   /** Custom title above the widget. */
@@ -208,7 +210,8 @@ export interface SiteVisitAnalyticsProps extends IpServiceApiConfig {
 export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
   siteName,
   allowSiteSelector = true,
-  autoTrackVisit = false,
+  autoTrackVisit = true,
+  showManualTrackButton = false,
   apiBaseUrl = '/ip/api/v1',
   token,
   headers,
@@ -460,15 +463,17 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             </TextField>
           )}
 
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<AddTaskRoundedIcon />}
-            disabled={tracking}
-            onClick={handleTrackCurrentVisit}
-          >
-            {mt('sb_visits_track_me', 'ثبت بازدید من', 'Track My Visit')}
-          </Button>
+          {showManualTrackButton && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<AddTaskRoundedIcon />}
+              disabled={tracking}
+              onClick={handleTrackCurrentVisit}
+            >
+              {mt('sb_visits_track_me', 'ثبت بازدید من', 'Track My Visit')}
+            </Button>
+          )}
 
           <Button
             size="small"

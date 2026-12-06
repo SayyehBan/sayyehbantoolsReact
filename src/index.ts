@@ -301,6 +301,7 @@ export {
   testAiConnection,
   translateItemsDirect,
   saveAiTranslationsToLanguageDb,
+  fetchLanguageDbKeysForAgent,
   type SaveAiTranslationsToLanguageDbOptions,
   type AiProviderType,
   type AiAuthMode,
