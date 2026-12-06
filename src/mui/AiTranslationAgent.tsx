@@ -49,6 +49,7 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import CloudDownloadRoundedIcon from '@mui/icons-material/CloudDownloadRounded';
+import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
 import {
   AI_PROVIDER_PRESETS,
   AiAgentProfile,
@@ -439,6 +440,47 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   const handleEditResultText = (idx: number, nextText: string) => {
     setResults((prev) =>
       prev.map((row, i) => (i === idx ? { ...row, translatedText: nextText } : row))
+    );
+  };
+
+  const handlePrepareManualRows = () => {
+    const inputItems = buildInputItems();
+    if (inputItems.length === 0) {
+      warningMessage('حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.');
+      return;
+    }
+    if (targetLangs.length === 0) {
+      warningMessage('حداقل یک زبان مقصد انتخاب کنید.');
+      return;
+    }
+    const generated: AiTranslatedEntryResult[] = [];
+    for (const item of inputItems) {
+      const srcText = resolveItemSourceText(item, sourceLang);
+      for (const tgt of targetLangs) {
+        const existingTarget = item.textByLang?.[tgt] || '';
+        generated.push({
+          key: item.key,
+          languageCode: tgt,
+          sourceText: srcText,
+          translatedText: existingTarget,
+          isParameterized: srcText.includes('{{'),
+          missingPlaceholders: [],
+          placeholderValid: true,
+          category: item.category,
+          defaultFa: item.defaultFa || (sourceLang === 'fa' ? srcText : ''),
+          defaultEn: item.defaultEn || (sourceLang === 'en' ? srcText : ''),
+          serviceCodes: item.serviceCodes,
+        });
+      }
+    }
+    setResults(generated);
+    setWarnings([]);
+    successMessage(
+      mt(
+        'ai_agent_manual_ready',
+        `جدول ترجمه دستی برای ${generated.length} مورد آماده شد؛ متن ترجمه‌ها را وارد و ذخیره کنید.`,
+        `Prepared manual translation grid (${generated.length} rows); enter translations and save.`
+      )
     );
   };
 
@@ -982,6 +1024,17 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
           disabled={translating}
         >
           {translating ? 'در حال ترجمه مستقیم...' : 'شروع ترجمه هوشمند'}
+        </Button>
+
+        <Button
+          variant="outlined"
+          color="secondary"
+          size="large"
+          startIcon={<EditNoteRoundedIcon />}
+          onClick={handlePrepareManualRows}
+          disabled={translating}
+        >
+          {mt('ai_agent_manual_btn', 'آماده‌سازی جدول ترجمه دستی (بدون نیاز به AI)', 'Prepare Manual Grid (No AI)')}
         </Button>
 
         {results.length > 0 && (
