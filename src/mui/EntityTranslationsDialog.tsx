@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Button,
   Chip,
   Dialog,
@@ -14,7 +15,6 @@ import {
   List,
   ListItemButton,
   ListItemText,
-  MenuItem,
   Stack,
   Switch,
   TextField,
@@ -24,11 +24,14 @@ import {
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import { useFormik } from 'formik';
 import { useTranslation } from 'react-i18next';
+import { buildTranslationLanguageOptions } from '../languages/translationLanguageOptions';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { errorMessage, successMessage } from '../utilities/messages';
 import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
+import { useMuiTranslator } from './muiI18n';
+import { TranslationLanguageSelect } from './TranslationLanguageSelect';
 
 export interface TranslationExtraField {
   name: string;
@@ -42,11 +45,25 @@ export interface SharedEntityTranslationsDialogProps {
   open: boolean;
   titleLabel?: string;
   languages: readonly LanguageRecord[];
+  /** Optional localized language names (from LanguagesCodeGetAll) for searching in active UI language. */
+  localizedLanguages?: readonly LanguageRecord[];
+  iranFlagSrc?: string;
   translations?: any[];
   isFetching?: boolean;
   saving?: boolean;
   requireTitle?: boolean;
   extraFields?: TranslationExtraField[];
+  /**
+   * Controlled Boolean for language dropdown:
+   * - true: show all languages
+   * - false: show only untranslated languages for this record
+   */
+  showAllLanguages?: boolean;
+  /** Initial Boolean state when uncontrolled (defaults to false = untranslated only). */
+  defaultShowAllLanguages?: boolean;
+  onShowAllLanguagesChange?: (showAll: boolean) => void;
+  /** Optional async remote search callback (Redis -> Elasticsearch -> SQL Server). */
+  onSearchLanguages?: (query: string) => Promise<readonly LanguageRecord[]>;
   onSaveTranslation: (payload: Record<string, any>) => Promise<any>;
   onDeleteTranslation?: (translationId: number | string) => Promise<void> | void;
   onClose: () => void;
@@ -56,25 +73,76 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   open,
   titleLabel,
   languages,
+  localizedLanguages = [],
+  iranFlagSrc,
   translations = [],
   isFetching = false,
   saving = false,
   requireTitle = false,
   extraFields = [],
+  showAllLanguages,
+  defaultShowAllLanguages = false,
+  onShowAllLanguagesChange,
+  onSearchLanguages,
   onSaveTranslation,
   onDeleteTranslation,
   onClose,
 }) => {
   const { t, i18n } = useTranslation();
+  const currentUiLang = normalizeLanguageCode(i18n.language);
+  const { mt } = useMuiTranslator(currentUiLang, 'rtl');
   const [selectedLang, setSelectedLang] = useState<string | null>(null);
+  const isControlledShowAll = typeof showAllLanguages === 'boolean';
+  const [internalShowAll, setInternalShowAll] = useState<boolean>(defaultShowAllLanguages);
 
-  const activeLang = selectedLang || normalizeLanguageCode(i18n.language);
+  const effectiveShowAll = isControlledShowAll ? Boolean(showAllLanguages) : internalShowAll;
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedLang(null);
+      if (!isControlledShowAll) {
+        setInternalShowAll(defaultShowAllLanguages);
+      }
+    }
+  }, [open, isControlledShowAll, defaultShowAllLanguages]);
+
+  const translatedCodes = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (translations || [])
+            .map((item) => normalizeLanguageCode(item?.languageCode, ''))
+            .filter(Boolean)
+        )
+      ),
+    [translations]
+  );
+
+  const translatedSet = useMemo(() => new Set(translatedCodes), [translatedCodes]);
+
+  const { untranslatedCount } = useMemo(
+    () =>
+      buildTranslationLanguageOptions({
+        languages,
+        localizedLanguages,
+        translatedLanguageCodes: translatedCodes,
+        showAllLanguages: false,
+      }),
+    [languages, localizedLanguages, translatedCodes]
+  );
+
+  const activeLang = useMemo(() => {
+    if (selectedLang !== null) return selectedLang;
+    return effectiveShowAll ? currentUiLang : '';
+  }, [selectedLang, effectiveShowAll, currentUiLang]);
 
   const existing = useMemo(
     () =>
-      translations.find(
-        (item) => normalizeLanguageCode(item.languageCode) === activeLang
-      ) || null,
+      activeLang
+        ? translations.find(
+            (item) => normalizeLanguageCode(item.languageCode, '') === activeLang
+          ) || null
+        : null,
     [translations, activeLang]
   );
 
@@ -96,13 +164,17 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       ...extraInitials,
     },
     onSubmit: async (values) => {
+      const normalizedLang = normalizeLanguageCode(values.languageCode, '');
+      if (!normalizedLang) {
+        return;
+      }
       try {
         const extraPayload: Record<string, any> = {};
         for (const f of extraFields) {
           extraPayload[f.name] = String(values[f.name] ?? '').trim() || null;
         }
         const res = await onSaveTranslation({
-          languageCode: normalizeLanguageCode(values.languageCode),
+          languageCode: normalizedLang,
           title: String(values.title ?? '').trim() || null,
           description: String(values.description ?? '').trim() || null,
           isApproved: Boolean(values.isApproved),
@@ -113,6 +185,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           return;
         }
         successMessage(res?.message || t('translations_save_success'));
+        if (!effectiveShowAll) {
+          setSelectedLang(null);
+        }
       } catch (err: any) {
         packageDiagnosticsBridge.reportError(
           'EntityTranslationsDialog.onSubmit',
@@ -125,30 +200,25 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
     },
   });
 
-  const languageOptions = useMemo(() => {
-    const list = Array.isArray(languages) ? languages : [];
-    const seen = new Set<string>();
-    const out: Array<{ code: string; label: string }> = [];
-    for (const item of list) {
-      const code = normalizeLanguageCode(item.languageCode);
-      if (!seen.has(code)) {
-        seen.add(code);
-        out.push({
-          code,
-          label: `${item.localizedLanguageNames || item.languageName || code} (${code})`,
-        });
-      }
+  const handleShowAllChange = (next: boolean) => {
+    if (!isControlledShowAll) {
+      setInternalShowAll(next);
     }
-    if (!seen.has(activeLang)) {
-      out.unshift({ code: activeLang, label: activeLang });
+    onShowAllLanguagesChange?.(next);
+    if (!next) {
+      setSelectedLang((prev) => (prev && translatedSet.has(prev) ? null : prev));
     }
-    return out;
-  }, [languages, activeLang]);
+  };
 
   const handleClose = () => {
     setSelectedLang(null);
+    if (!isControlledShowAll) {
+      setInternalShowAll(defaultShowAllLanguages);
+    }
     onClose();
   };
+
+  const allLanguagesTranslated = untranslatedCount === 0;
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
@@ -177,19 +247,33 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 }}
               >
                 {translations.map((item) => {
-                  const code = normalizeLanguageCode(item.languageCode);
+                  const code = normalizeLanguageCode(item.languageCode, '');
                   return (
                     <ListItemButton
                       key={item.translationID || code}
                       selected={code === activeLang}
-                      onClick={() => setSelectedLang(code)}
+                      onClick={() => {
+                        setSelectedLang(code);
+                        if (!effectiveShowAll && !isControlledShowAll) {
+                          setInternalShowAll(true);
+                          onShowAllLanguagesChange?.(true);
+                        }
+                      }}
                     >
                       <ListItemText
                         primary={
                           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                            <LanguageFlag languageCode={code} width={20} height={15} />
+                            <LanguageFlag
+                              languageCode={code}
+                              iranFlagSrc={iranFlagSrc}
+                              width={20}
+                              height={15}
+                            />
                             <Chip size="small" label={code.toUpperCase()} color="primary" />
-                            <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+                            <Typography
+                              variant="body2"
+                              sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}
+                            >
                               {item.title || '—'}
                             </Typography>
                           </Stack>
@@ -225,23 +309,29 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
               spacing={2}
               onSubmit={formik.handleSubmit}
             >
-              <TextField
-                select
-                fullWidth
-                name="languageCode"
+              <TranslationLanguageSelect
+                languages={languages}
+                localizedLanguages={localizedLanguages}
+                iranFlagSrc={iranFlagSrc}
+                translatedLanguageCodes={translatedCodes}
+                showAllLanguages={effectiveShowAll}
+                onShowAllLanguagesChange={handleShowAllChange}
+                onRemoteSearch={onSearchLanguages}
+                languageCode={currentUiLang}
                 label={t('common_language')}
+                required
                 value={formik.values.languageCode}
-                onChange={(e) => setSelectedLang(normalizeLanguageCode(e.target.value))}
-              >
-                {languageOptions.map((lang) => (
-                  <MenuItem key={lang.code} value={lang.code}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                      <LanguageFlag languageCode={lang.code} width={20} height={15} />
-                      <span>{lang.label}</span>
-                    </Stack>
-                  </MenuItem>
-                ))}
-              </TextField>
+                onChange={(code) => setSelectedLang(code || null)}
+              />
+              {!effectiveShowAll && allLanguagesTranslated && (
+                <Alert severity="success" variant="outlined">
+                  {mt(
+                    'sb_trans_all_done_empty',
+                    'همه زبان‌ها برای این رکورد ترجمه شده‌اند.',
+                    'All languages have been translated for this record.'
+                  )}
+                </Alert>
+              )}
               <TextField
                 fullWidth
                 required={requireTitle}
@@ -294,7 +384,11 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           type="submit"
           form="sb-entity-translation-form"
           variant="contained"
-          disabled={saving || (requireTitle && !String(formik.values.title ?? '').trim())}
+          disabled={
+            saving ||
+            !String(formik.values.languageCode ?? '').trim() ||
+            (requireTitle && !String(formik.values.title ?? '').trim())
+          }
         >
           {t('common_save')}
         </Button>

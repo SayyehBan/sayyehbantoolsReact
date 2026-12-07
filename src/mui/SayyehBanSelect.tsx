@@ -11,6 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import { normalizeLanguageSearchText } from '../languages/translationLanguageOptions';
 import { useMuiTranslator } from './muiI18n';
 
 export interface SayyehBanSelectProps<T = any> {
@@ -144,11 +145,12 @@ export function SayyehBanSelect<T = any>({
 
   const matchesQuery = useCallback(
     (opt: T, qLower: string): boolean => {
-      if (!qLower) return true;
-      const lbl = (getOptionLabel(opt) || '').toLowerCase();
-      const val = String(getOptionValue(opt) ?? '').toLowerCase();
-      const extra = (getOptionSearchText?.(opt) || '').toLowerCase();
-      return lbl.includes(qLower) || val.includes(qLower) || extra.includes(qLower);
+      const normQ = normalizeLanguageSearchText(qLower);
+      if (!normQ) return true;
+      const lbl = normalizeLanguageSearchText(getOptionLabel(opt));
+      const val = normalizeLanguageSearchText(String(getOptionValue(opt) ?? ''));
+      const extra = normalizeLanguageSearchText(getOptionSearchText?.(opt));
+      return lbl.includes(normQ) || val.includes(normQ) || extra.includes(normQ);
     },
     [getOptionLabel, getOptionValue, getOptionSearchText]
   );
@@ -328,7 +330,7 @@ export function SayyehBanSelect<T = any>({
 
         const localFiltered = opts.filter((w) => {
           if (w.kind === 'empty') {
-            return resolvedEmptyLabel.toLowerCase().includes(q);
+            return normalizeLanguageSearchText(resolvedEmptyLabel).includes(normalizeLanguageSearchText(q));
           }
           return matchesQuery(w.item, q);
         });

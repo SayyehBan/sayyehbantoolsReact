@@ -152,7 +152,13 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_history_all_tables": "همه جداول سابقه",
     "sb_history_table_select": "جدول سابقه (*History)",
     "sb_history_col_table": "جدول / رکورد",
-    "sb_history_col_diff": "عملیات و تغییرات (قبلی ← جدید)"
+    "sb_history_col_diff": "عملیات و تغییرات (قبلی ← جدید)",
+    "sb_trans_show_all_languages": "نمایش همه زبان‌ها ({{count}})",
+    "sb_trans_only_untranslated": "فقط زبان‌های ترجمه‌نشده ({{count}})",
+    "sb_trans_all_done_chip": "همه زبان‌ها ترجمه شده‌اند",
+    "sb_trans_remaining_chip": "{{count}} ترجمه‌نشده",
+    "sb_trans_all_done_empty": "همه زبان‌ها برای این رکورد ترجمه شده‌اند.",
+    "sb_trans_search_placeholder": "جستجوی کد یا نام زبان (فارسی، انگلیسی و...)..."
   },
   "en": {
     "sb_pagination_item_label": "items",
@@ -305,7 +311,13 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_history_all_tables": "All History Tables",
     "sb_history_table_select": "History Table",
     "sb_history_col_table": "Table / Record",
-    "sb_history_col_diff": "Action & Changes"
+    "sb_history_col_diff": "Action & Changes",
+    "sb_trans_show_all_languages": "Show all languages ({{count}})",
+    "sb_trans_only_untranslated": "Untranslated languages only ({{count}})",
+    "sb_trans_all_done_chip": "All languages translated",
+    "sb_trans_remaining_chip": "{{count}} untranslated",
+    "sb_trans_all_done_empty": "All languages have been translated for this record.",
+    "sb_trans_search_placeholder": "Search language code or name..."
   },
   "de": {
     "sb_pagination_item_label": "Artikel",

@@ -70,6 +70,7 @@ import { SUPPORTED_LANGUAGES_FALLBACK } from '../languages/supportedLanguages';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
+import { TranslationLanguageSelect } from './TranslationLanguageSelect';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
 
@@ -81,6 +82,8 @@ export interface AiTranslationAgentProps {
   onClose?: () => void;
   /** Existing language codes available in the project */
   languages?: readonly LanguageRecord[];
+  /** Optional localized language names for searching in active UI language */
+  localizedLanguages?: readonly LanguageRecord[];
   /** Current active language in the UI or studio — becomes the default source language */
   activeLanguage?: string;
   /** Optional items from a table/grid/page for single or multi-item selection */
@@ -126,6 +129,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   onOpenChange,
   onClose,
   languages,
+  localizedLanguages = [],
   activeLanguage = 'fa',
   items = [],
   preselectedKeys,
@@ -696,53 +700,24 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
       {/* Source Language (Default = Current Active Language) & Target Languages */}
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, md: 4 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>زبان مبدأ پیش‌فرض (زبان فعلی)</InputLabel>
-            <Select
-              label="زبان مبدأ پیش‌فرض (زبان فعلی)"
-              value={sourceLang}
-              onChange={(e) => {
-                const next = normalizeLanguageCode(e.target.value);
-                setSourceLang(next);
-                setSourceOverridden(true);
-                setTargetLangs((prev) => prev.filter((c) => c !== next));
-              }}
-              renderValue={(val) => {
-                const found = resolvedLanguages.find((l) => l.languageCode === val);
-                return (
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <LanguageFlag
-                      languageCode={val}
-                      regionCode={found?.languageCodeRegion}
-                      iranFlagSrc={iranFlagSrc}
-                      width={20}
-                      height={15}
-                    />
-                    <span>
-                      {val} — {found?.localizedLanguageNames || found?.languageName || val}
-                    </span>
-                  </Stack>
-                );
-              }}
-            >
-              {resolvedLanguages.map((l) => (
-                <MenuItem key={l.languageCode} value={l.languageCode}>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <LanguageFlag
-                      languageCode={l.languageCode}
-                      regionCode={l.languageCodeRegion}
-                      iranFlagSrc={iranFlagSrc}
-                      width={20}
-                      height={15}
-                    />
-                    <span>
-                      {l.languageCode} — {l.localizedLanguageNames || l.languageName}
-                    </span>
-                  </Stack>
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <TranslationLanguageSelect
+            size="small"
+            languages={resolvedLanguages}
+            localizedLanguages={localizedLanguages}
+            iranFlagSrc={iranFlagSrc}
+            languageCode={normalizedActiveLang}
+            label="زبان مبدأ پیش‌فرض (زبان فعلی)"
+            showFilterToggle={false}
+            showAllLanguages
+            required
+            value={sourceLang}
+            onChange={(code) => {
+              const next = normalizeLanguageCode(code || normalizedActiveLang);
+              setSourceLang(next);
+              setSourceOverridden(true);
+              setTargetLangs((prev) => prev.filter((c) => c !== next));
+            }}
+          />
         </Grid>
 
         <Grid size={{ xs: 12, md: 8 }}>

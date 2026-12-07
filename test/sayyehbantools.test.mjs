@@ -5,6 +5,8 @@ import {
   SUPPORTED_LANGUAGES,
   findLanguage,
   getLanguageDirection,
+  normalizeLanguageSearchText,
+  buildTranslationLanguageOptions,
   normalizeByLanguage,
   toEnglishDigits,
   toNativeDigits,
@@ -86,6 +88,64 @@ describe('Languages & String Extensions', () => {
     assert.equal(isValidIPAddress('999.1.1.1'), false);
     const num = ipToNumber('192.168.0.1');
     assert.equal(numberToIPAddress(num), '192.168.0.1');
+  });
+
+  it('filters translation languages by Boolean showAllLanguages and builds multi-language search text', () => {
+    const languages = [
+      { languageCode: 'fa', languageCodeRegion: 'fa-IR', localizedLanguageNames: 'پارسی', textDirection: 'rtl' },
+      { languageCode: 'en', languageCodeRegion: 'en-US', localizedLanguageNames: 'English', textDirection: 'ltr' },
+      { languageCode: 'zh', languageCodeRegion: 'zh-CN', localizedLanguageNames: '中文', textDirection: 'ltr' },
+    ];
+    const localized = [
+      { languageCode: 'fa', localizedLanguageNames: 'فارسی' },
+      { languageCode: 'en', localizedLanguageNames: 'انگلیسی' },
+      { languageCode: 'zh', localizedLanguageNames: 'چینی' },
+    ];
+
+    // Boolean = true -> show all languages, marking already translated ones
+    const allMode = buildTranslationLanguageOptions({
+      languages,
+      localizedLanguages: localized,
+      translatedLanguageCodes: ['fa-IR'],
+      showAllLanguages: true,
+    });
+    assert.equal(allMode.totalCount, 3);
+    assert.equal(allMode.translatedCount, 1);
+    assert.equal(allMode.untranslatedCount, 2);
+    assert.equal(allMode.options.length, 3);
+    assert.equal(allMode.options.find((o) => o.code === 'fa')?.isTranslated, true);
+    assert.equal(allMode.options.find((o) => o.code === 'en')?.isTranslated, false);
+
+    // Search text covers native name, localized name, code, and region
+    const enOpt = allMode.options.find((o) => o.code === 'en');
+    assert.ok(enOpt?.searchText.includes('English'));
+    assert.ok(enOpt?.searchText.includes('انگلیسی'));
+    assert.ok(enOpt?.searchText.includes('en-US'));
+
+    // Cross-keyboard Arabic/Persian normalization (ي/ك -> ی/ک)
+    assert.equal(normalizeLanguageSearchText('انگليسي'), 'انگلیسی');
+
+    // Boolean = false -> show only untranslated languages
+    const untranslatedMode = buildTranslationLanguageOptions({
+      languages,
+      localizedLanguages: localized,
+      translatedLanguageCodes: ['fa'],
+      showAllLanguages: false,
+    });
+    assert.deepEqual(
+      untranslatedMode.options.map((o) => o.code),
+      ['en', 'zh']
+    );
+
+    // When all languages are translated -> empty list in false mode
+    const completeMode = buildTranslationLanguageOptions({
+      languages,
+      localizedLanguages: localized,
+      translatedLanguageCodes: ['fa', 'en', 'zh'],
+      showAllLanguages: false,
+    });
+    assert.equal(completeMode.options.length, 0);
+    assert.equal(completeMode.untranslatedCount, 0);
   });
 });
 

@@ -13,6 +13,14 @@ export {
   isValidLanguageCodeFormat,
   validateLanguageCodeFormat,
 } from './languages/validateLanguage';
+export {
+  normalizeLanguageSearchText,
+  buildTranslationLanguageOptions,
+  type TranslationLanguageRecord,
+  type TranslationLanguageOption,
+  type BuildTranslationLanguageOptionsParams,
+  type BuildTranslationLanguageOptionsResult,
+} from './languages/translationLanguageOptions';
 
 // String, number, IP & SQL converters
 export {
