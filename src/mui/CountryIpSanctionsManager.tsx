@@ -15,7 +15,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Stack,
   Switch,
   Tab,
@@ -35,6 +34,9 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import DeleteRoundedIcon from '@mui/icons-material/DeleteRounded';
+import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
+import RestoreFromTrashRoundedIcon from '@mui/icons-material/RestoreFromTrashRounded';
+import DeleteForeverRoundedIcon from '@mui/icons-material/DeleteForeverRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ShieldRoundedIcon from '@mui/icons-material/ShieldRounded';
 import PublicOffRoundedIcon from '@mui/icons-material/PublicOffRounded';
@@ -43,6 +45,8 @@ import { DEFAULT_PAGE_SIZE_OPTIONS } from '../utilities/pager';
 import { formatDateTime } from '../dateTime/localeDateTime';
 import { MONO_FONT } from './theme';
 import { SayyehBanPagination } from './SayyehBanPagination';
+import { SayyehBanSelect } from './SayyehBanSelect';
+import { LanguageFlag } from './LanguageFlag';
 import {
   IpServiceApiConfig,
   renderCountryFlagBadge,
@@ -259,8 +263,31 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
   const [sanctionTarget, setSanctionTarget] = useState<CountrySanctionItem | null>(null);
   const [sanctionReason, setSanctionReason] = useState('');
 
+  // Rules Trash Dialog
+  const [ruleTrashOpen, setRuleTrashOpen] = useState(false);
+  const [ruleTrashPage, setRuleTrashPage] = useState(1);
+  const [ruleTrashSize, setRuleTrashSize] = useState(10);
+  const [ruleTrashSearch, setRuleTrashSearch] = useState('');
+  const [ruleTrashDebounced, setRuleTrashDebounced] = useState('');
+  const [ruleTrashData, setRuleTrashData] = useState<PagedIPRestrictionsResult>({
+    items: [],
+    totalCount: 0,
+    pageNumber: 1,
+    pageSize: 10,
+    totalPages: 0,
+  });
+  const [ruleTrashLoading, setRuleTrashLoading] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setRuleTrashDebounced(ruleTrashSearch.trim());
+      setRuleTrashPage(1);
+    }, 320);
+    return () => clearTimeout(t);
+  }, [ruleTrashSearch]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -354,6 +381,82 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
     else if (tab === 1) loadIps();
     else loadRules();
   }, [tab, loadCountries, loadIps, loadRules]);
+
+  const loadDeletedRules = useCallback(async () => {
+    setRuleTrashLoading(true);
+    try {
+      const res = await requestIpApi<PagedIPRestrictionsResult>(apiConfig, '/IPRestrictions/GetDeletedRulesPaged', {
+        query: {
+          pageNumber: ruleTrashPage,
+          pageSize: ruleTrashSize,
+          searchText: ruleTrashDebounced || undefined,
+        },
+      });
+      setRuleTrashData(res);
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error('Failed to load deleted rules');
+      setFeedback({ type: 'error', text: e.message });
+      onError?.(e);
+    } finally {
+      setRuleTrashLoading(false);
+    }
+  }, [apiBaseUrl, token, ruleTrashPage, ruleTrashSize, ruleTrashDebounced]);
+
+  useEffect(() => {
+    if (ruleTrashOpen) {
+      loadDeletedRules();
+    }
+  }, [ruleTrashOpen, loadDeletedRules]);
+
+  const searchCountriesRemote = useCallback(
+    async (queryText: string): Promise<CountrySanctionItem[]> => {
+      const res = await requestIpApi<PagedCountriesResult>(apiConfig, '/IPRestrictions/GetCountriesPaged', {
+        query: {
+          pageNumber: 1,
+          pageSize: 30,
+          searchText: queryText || undefined,
+        },
+      });
+      return res?.items || [];
+    },
+    [apiBaseUrl, token]
+  );
+
+  const handleRestoreRule = async (id: number) => {
+    setRuleTrashLoading(true);
+    try {
+      const res = await requestIpApi<{ message?: string }>(apiConfig, '/IPRestrictions/RestoreRule', {
+        method: 'POST',
+        query: { restrictionId: id },
+      });
+      setFeedback({ type: 'success', text: res?.message || mt('sb_trash_restored', 'قانون از سطل زباله بازیابی شد.', 'Rule restored.') });
+      onSanctionChanged?.(res);
+      await Promise.all([loadDeletedRules(), loadRules()]);
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error('Restore rule failed');
+      setFeedback({ type: 'error', text: e.message });
+    } finally {
+      setRuleTrashLoading(false);
+    }
+  };
+
+  const handlePermanentDeleteRule = async (id: number) => {
+    setRuleTrashLoading(true);
+    try {
+      const res = await requestIpApi<{ message?: string }>(apiConfig, '/IPRestrictions/PermanentDeleteRule', {
+        method: 'DELETE',
+        query: { restrictionId: id },
+      });
+      setFeedback({ type: 'success', text: res?.message || mt('sb_trash_deleted_forever', 'قانون برای همیشه حذف شد.', 'Rule permanently deleted.') });
+      onSanctionChanged?.(res);
+      await loadDeletedRules();
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error('Permanent delete rule failed');
+      setFeedback({ type: 'error', text: e.message });
+    } finally {
+      setRuleTrashLoading(false);
+    }
+  };
 
   const handleToggleCountrySanction = async (country: CountrySanctionItem, nextSanctioned: boolean, reason?: string) => {
     setLoading(true);
@@ -518,14 +621,25 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
 
         <Stack direction="row" spacing={1}>
           {allowRuleActions && (
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<AddRoundedIcon />}
-              onClick={() => setRuleDialogOpen(true)}
-            >
-              {mt('sb_sanctions_add_rule', 'افزودن قانون دستی', 'Add Rule')}
-            </Button>
+            <>
+              <Button
+                size="small"
+                variant="outlined"
+                color="warning"
+                startIcon={<DeleteSweepRoundedIcon />}
+                onClick={() => setRuleTrashOpen(true)}
+              >
+                {mt('sb_trash_btn', 'سطل آشغال', 'Trash')}
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<AddRoundedIcon />}
+                onClick={() => setRuleDialogOpen(true)}
+              >
+                {mt('sb_sanctions_add_rule', 'افزودن قانون دستی', 'Add Rule')}
+              </Button>
+            </>
           )}
           <Button
             size="small"
@@ -630,21 +744,22 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
+                  <SayyehBanSelect
                     label={mt('sb_sanctions_filter_status', 'وضعیت تحریم', 'Sanction Status')}
                     value={cOnlySanctioned}
-                    onChange={(e) => {
-                      setCOnlySanctioned(e.target.value);
+                    languageCode={lang}
+                    searchable={false}
+                    allowEmpty
+                    emptyLabel={mt('sb_sanctions_all_countries', 'همه کشورها', 'All Countries')}
+                    options={[
+                      { value: 'true', label: mt('sb_sanctions_only_sanctioned', 'فقط کشورهای تحریم‌شده', 'Sanctioned Only') },
+                      { value: 'false', label: mt('sb_sanctions_only_allowed', 'فقط کشورهای مجاز', 'Allowed Only') },
+                    ]}
+                    onChange={(v) => {
+                      setCOnlySanctioned(String(v));
                       setCPage(1);
                     }}
-                  >
-                    <MenuItem value="">{mt('sb_sanctions_all_countries', 'همه کشورها', 'All Countries')}</MenuItem>
-                    <MenuItem value="true">{mt('sb_sanctions_only_sanctioned', 'فقط کشورهای تحریم‌شده', 'Sanctioned Only')}</MenuItem>
-                    <MenuItem value="false">{mt('sb_sanctions_only_allowed', 'فقط کشورهای مجاز', 'Allowed Only')}</MenuItem>
-                  </TextField>
+                  />
                 </Grid>
               </Grid>
 
@@ -781,21 +896,22 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
+                  <SayyehBanSelect
                     label={mt('sb_sanctions_ip_status_filter', 'فیلتر وضعیت', 'Status Filter')}
                     value={ipOnlyBlocked}
-                    onChange={(e) => {
-                      setIpOnlyBlocked(e.target.value);
+                    languageCode={lang}
+                    searchable={false}
+                    allowEmpty
+                    emptyLabel={mt('sb_sanctions_all_ips', 'همه IPها', 'All IPs')}
+                    options={[
+                      { value: 'true', label: mt('sb_sanctions_blocked_only', 'فقط مسدودشده‌ها', 'Blocked Only') },
+                      { value: 'false', label: mt('sb_sanctions_allowed_only', 'فقط مجازها', 'Allowed Only') },
+                    ]}
+                    onChange={(v) => {
+                      setIpOnlyBlocked(String(v));
                       setIpPage(1);
                     }}
-                  >
-                    <MenuItem value="">{mt('sb_sanctions_all_ips', 'همه IPها', 'All IPs')}</MenuItem>
-                    <MenuItem value="true">{mt('sb_sanctions_blocked_only', 'فقط مسدودشده‌ها', 'Blocked Only')}</MenuItem>
-                    <MenuItem value="false">{mt('sb_sanctions_allowed_only', 'فقط مجازها', 'Allowed Only')}</MenuItem>
-                  </TextField>
+                  />
                 </Grid>
               </Grid>
 
@@ -907,22 +1023,23 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
+                  <SayyehBanSelect
                     label={mt('sb_sanctions_rule_type', 'نوع قانون', 'Rule Type')}
                     value={rTypeFilter}
-                    onChange={(e) => {
-                      setRTypeFilter(e.target.value);
+                    languageCode={lang}
+                    searchable={false}
+                    allowEmpty
+                    emptyLabel={mt('sb_sanctions_all_types', 'همه انواع', 'All Types')}
+                    options={[
+                      { value: 'Country', label: 'Country' },
+                      { value: 'IP', label: 'IP' },
+                      { value: 'Range', label: 'Range' },
+                    ]}
+                    onChange={(v) => {
+                      setRTypeFilter(String(v));
                       setRPage(1);
                     }}
-                  >
-                    <MenuItem value="">{mt('sb_sanctions_all_types', 'همه انواع', 'All Types')}</MenuItem>
-                    <MenuItem value="Country">Country</MenuItem>
-                    <MenuItem value="IP">IP</MenuItem>
-                    <MenuItem value="Range">Range</MenuItem>
-                  </TextField>
+                  />
                 </Grid>
               </Grid>
 
@@ -1057,17 +1174,18 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
         <form onSubmit={handleSaveRule}>
           <DialogContent dividers>
             <Stack spacing={2}>
-              <TextField
-                select
-                size="small"
+              <SayyehBanSelect
                 label={mt('sb_sanctions_rule_type', 'نوع قانون', 'Rule Type')}
                 value={ruleForm.ruleType}
-                onChange={(e) => setRuleForm((p) => ({ ...p, ruleType: e.target.value }))}
-              >
-                <MenuItem value="Country">Country</MenuItem>
-                <MenuItem value="IP">IP</MenuItem>
-                <MenuItem value="Range">Range</MenuItem>
-              </TextField>
+                languageCode={lang}
+                searchable={false}
+                options={[
+                  { value: 'Country', label: 'Country' },
+                  { value: 'IP', label: 'IP' },
+                  { value: 'Range', label: 'Range' },
+                ]}
+                onChange={(v) => setRuleForm((p) => ({ ...p, ruleType: String(v || 'Country') }))}
+              />
 
               <TextField
                 required
@@ -1078,13 +1196,29 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
               />
 
               {ruleForm.ruleType === 'Country' && (
-                <TextField
+                <SayyehBanSelect<CountrySanctionItem>
                   required
-                  size="small"
-                  label={mt('sb_sanctions_country_code_label', 'کد دوحرفی کشور (مثلاً US, IL, DE)', 'Country Code (2-letter)')}
+                  label={mt('sb_sanctions_country_code_label', 'کشور (جستجو در کش و دیتابیس)', 'Country (Searchable)')}
                   value={ruleForm.countryCode}
-                  onChange={(e) => setRuleForm((p) => ({ ...p, countryCode: e.target.value.toUpperCase() }))}
-                  sx={{ direction: 'ltr' }}
+                  languageCode={lang}
+                  options={countriesData.items}
+                  getOptionValue={(c) => c.countryCode}
+                  getOptionLabel={(c) => `${c.countryCode} — ${isFa ? c.faName || c.enName : c.enName}`}
+                  getOptionSearchText={(c) => `${c.countryCode} ${c.faName} ${c.enName} ${c.countryNameId}`}
+                  renderValueIcon={(c) => <LanguageFlag countryCode={c.countryCode} size={16} />}
+                  renderOptionContent={(c) => (
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', width: '100%' }}>
+                      <LanguageFlag countryCode={c.countryCode} size={18} />
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {isFa ? c.faName || c.enName : c.enName}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontFamily: MONO_FONT }}>
+                        ({c.countryCode})
+                      </Typography>
+                    </Stack>
+                  )}
+                  onRemoteSearch={searchCountriesRemote}
+                  onChange={(v) => setRuleForm((p) => ({ ...p, countryCode: String(v || '').toUpperCase() }))}
                 />
               )}
 
@@ -1149,6 +1283,96 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
             </Button>
           </DialogActions>
         </form>
+      </Dialog>
+      {/* Rules Trash / Recycle Bin Dialog */}
+      <Dialog open={ruleTrashOpen} onClose={() => setRuleTrashOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <DeleteSweepRoundedIcon color="warning" />
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>
+              {mt('sb_trash_rules_title', 'سطل آشغال قوانین محدودیت IP', 'Restriction Rules Trash')}
+            </Typography>
+            <Chip size="small" color="warning" variant="outlined" label={ruleTrashData.totalCount} />
+          </Stack>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <TextField
+              size="small"
+              fullWidth
+              placeholder={mt('sb_trash_search_placeholder', 'جستجو در سطل آشغال...', 'Search trash...')}
+              value={ruleTrashSearch}
+              onChange={(e) => setRuleTrashSearch(e.target.value)}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchRoundedIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+            {ruleTrashLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
+            {ruleTrashData.items.length === 0 && !ruleTrashLoading ? (
+              <Alert severity="info">{mt('sb_trash_empty', 'سطل آشغال خالی است.', 'Trash is empty.')}</Alert>
+            ) : (
+              <TableContainer sx={{ maxHeight: 380 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{mt('sb_sanctions_col_rule_name', 'عنوان قانون', 'Rule Name')}</TableCell>
+                      <TableCell>{mt('sb_sanctions_col_target', 'هدف', 'Target')}</TableCell>
+                      <TableCell align="center">{mt('sb_sanctions_col_action', 'عملیات', 'Actions')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {ruleTrashData.items.map((r) => (
+                      <TableRow key={r.restrictionID} hover>
+                        <TableCell>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.ruleName}</Typography>
+                          <Typography variant="caption" color="text.secondary">{r.ruleType}</Typography>
+                        </TableCell>
+                        <TableCell sx={{ fontFamily: MONO_FONT }}>
+                          {r.countryCode || r.ipAddress || `${r.startIP || ''} - ${r.endIP || ''}`}
+                        </TableCell>
+                        <TableCell align="center">
+                          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'center' }}>
+                            <Tooltip title={mt('sb_trash_restore', 'بازیابی', 'Restore')}>
+                              <IconButton size="small" color="success" onClick={() => handleRestoreRule(r.restrictionID)}>
+                                <RestoreFromTrashRoundedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                            <Tooltip title={mt('sb_trash_permanent_delete', 'حذف دائمی', 'Permanent Delete')}>
+                              <IconButton size="small" color="error" onClick={() => handlePermanentDeleteRule(r.restrictionID)}>
+                                <DeleteForeverRoundedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </Stack>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+            <SayyehBanPagination
+              totalCount={ruleTrashData.totalCount}
+              page={ruleTrashPage}
+              pageSize={ruleTrashSize}
+              onPageChange={setRuleTrashPage}
+              onPageSizeChange={(sz) => {
+                setRuleTrashSize(sz);
+                setRuleTrashPage(1);
+              }}
+              languageCode={lang}
+              disabled={ruleTrashLoading}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRuleTrashOpen(false)}>{mt('sb_common_close', 'بستن', 'Close')}</Button>
+        </DialogActions>
       </Dialog>
     </Stack>
   );

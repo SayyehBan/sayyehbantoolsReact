@@ -1,63 +1,74 @@
 import React from 'react';
-import ReactCountryFlag from 'react-country-flag';
-import FlagIranSvg from '../assets/Flag_Iran.svg';
+import {
+  FLAG_IRAN_SRC,
+  FLAG_UN_SRC,
+  isIranOrPersianCode,
+  resolveFlagCountryCode,
+  useBundledFlagSrc,
+} from './flagRegistry';
 
-export const FLAG_IRAN_SRC: string = FlagIranSvg;
+export { FLAG_IRAN_SRC, resolveFlagCountryCode };
 
 export function getCountryCodeFromRegion(
   region?: string | null,
   languageCode?: string | null
 ): string {
-  const code = (languageCode || '').trim().toLowerCase();
-  if (code === 'fa' || code.startsWith('fa-') || code.startsWith('fa_')) {
-    return 'IR';
-  }
-  if (region && (region.includes('-') || region.includes('_'))) {
-    const parts = region.split(/[-_]/);
-    const tail = parts[parts.length - 1]?.trim().toUpperCase();
-    if (tail && tail.length === 2) return tail;
-  }
-  return 'UN';
+  return resolveFlagCountryCode({ regionCode: region, languageCode });
 }
 
 export function isIranOrPersianLanguage(
   languageCode?: string | null,
-  regionCode?: string | null
+  regionCode?: string | null,
+  countryCode?: string | null
 ): boolean {
-  const code = (languageCode || '').trim().toLowerCase();
-  if (code === 'fa' || code.startsWith('fa-') || code.startsWith('fa_')) {
-    return true;
-  }
-  return getCountryCodeFromRegion(regionCode, languageCode) === 'IR';
+  return isIranOrPersianCode(languageCode, regionCode, countryCode);
 }
 
 export interface LanguageFlagProps {
+  countryCode?: string | null;
   languageCode?: string | null;
   regionCode?: string | null;
   iranFlagSrc?: string;
+  size?: number;
   width?: number;
   height?: number;
   alt?: string;
+  title?: string;
   style?: React.CSSProperties;
 }
 
 /**
- * Shared flag renderer that always renders the official SayehBan Flag_Iran.svg
- * whenever the language code is `fa` (or region is `IR`).
+ * Shared offline bundled flag renderer inside @sayyehban/sayyehbantools.
+ * Always renders Flag_Iran.svg for `fa` / `fa-*` / `IR`, and uses bundled 4x3 SVG flags
+ * for all countries with zero external CDN requests.
  */
 export const LanguageFlag: React.FC<LanguageFlagProps> = ({
+  countryCode,
   languageCode,
   regionCode,
   iranFlagSrc,
-  width = 24,
-  height = 18,
+  size,
+  width,
+  height,
   alt,
+  title,
   style,
 }) => {
-  const countryCode = getCountryCodeFromRegion(regionCode, languageCode);
+  const resolvedCode = resolveFlagCountryCode({
+    countryCode,
+    regionCode,
+    languageCode,
+  });
+
+  const computedHeight = height ?? size ?? 18;
+  const computedWidth =
+    width ?? (size ? Math.round((size * 4) / 3) : 24);
+
+  const src = useBundledFlagSrc(resolvedCode, iranFlagSrc);
+
   const flagStyle: React.CSSProperties = {
-    width,
-    height,
+    width: computedWidth,
+    height: computedHeight,
     borderRadius: 4,
     objectFit: 'cover',
     boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
@@ -66,24 +77,16 @@ export const LanguageFlag: React.FC<LanguageFlagProps> = ({
     ...style,
   };
 
-  if (isIranOrPersianLanguage(languageCode, regionCode)) {
-    return (
-      <img
-        src={iranFlagSrc || FLAG_IRAN_SRC}
-        alt={alt || 'Iran'}
-        style={flagStyle}
-      />
-    );
-  }
-
   return (
-    <ReactCountryFlag
-      countryCode={countryCode}
-      svg
+    <img
+      src={src || FLAG_UN_SRC}
+      alt={alt || (resolvedCode === 'IR' ? 'Iran' : languageCode || resolvedCode)}
+      title={title || alt || resolvedCode}
       style={flagStyle}
-      aria-label={alt || languageCode || countryCode}
     />
   );
 };
+
+export const CountryFlag = LanguageFlag;
 
 export default LanguageFlag;

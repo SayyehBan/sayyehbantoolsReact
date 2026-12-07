@@ -1,14 +1,18 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Box,
   CircularProgress,
   FormControl,
+  InputAdornment,
+  ListSubheader,
   MenuItem,
   Select,
   SelectChangeEvent,
+  TextField,
   Typography,
 } from '@mui/material';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
 
@@ -19,6 +23,8 @@ export interface LanguageSwitcherProps {
   isLoading?: boolean;
   getDirection: (langCode: string) => 'rtl' | 'ltr';
   iranFlagSrc?: string;
+  searchable?: boolean;
+  onSearchLanguages?: (query: string) => Promise<readonly LanguageRecord[]>;
   onLanguageChanged?: (langCode: string, direction: 'rtl' | 'ltr') => void;
 }
 
@@ -29,15 +35,22 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   isLoading = false,
   getDirection,
   iranFlagSrc,
+  searchable = true,
+  onSearchLanguages,
   onLanguageChanged,
 }) => {
   const { i18n } = useTranslation();
   const currentLang = i18n.language || 'fa';
   const currentDirection = getDirection(currentLang);
+  const [searchText, setSearchText] = useState('');
+  const [remoteLanguages, setRemoteLanguages] = useState<readonly LanguageRecord[]>([]);
+  const [remoteLoading, setRemoteLoading] = useState(false);
 
   const handleChange = (event: SelectChangeEvent<string>) => {
     const newLang = event.target.value;
-    const langInfo = languages.find((l) => l.languageCode === newLang);
+    const langInfo =
+      languages.find((l) => l.languageCode === newLang) ||
+      remoteLanguages.find((l) => l.languageCode === newLang);
     const newDir: 'rtl' | 'ltr' =
       langInfo?.textDirection?.toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
 
@@ -60,6 +73,57 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
     document.documentElement.lang = currentLang;
   }, [currentLang, currentDirection]);
 
+  const itemsSource = useMemo(() => {
+    const base =
+      Array.isArray(localizedLanguages) && localizedLanguages.length > 0
+        ? localizedLanguages
+        : languages;
+    if (remoteLanguages.length === 0) return base;
+    const seen = new Set(base.map((l) => l.languageCode));
+    return [...base, ...remoteLanguages.filter((l) => !seen.has(l.languageCode))];
+  }, [localizedLanguages, languages, remoteLanguages]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return itemsSource;
+    return itemsSource.filter((lang) => {
+      const rawLang = languages.find((l) => l.languageCode === lang.languageCode) || lang;
+      return (
+        (lang.languageCode || '').toLowerCase().includes(q) ||
+        (lang.languageName || '').toLowerCase().includes(q) ||
+        (rawLang.localizedLanguageNames || '').toLowerCase().includes(q) ||
+        (rawLang.languageCodeRegion || '').toLowerCase().includes(q)
+      );
+    });
+  }, [itemsSource, languages, searchText]);
+
+  useEffect(() => {
+    if (!onSearchLanguages) return;
+    const q = searchText.trim();
+    if (!q || filteredItems.length > 0) {
+      setRemoteLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRemoteLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await onSearchLanguages(q);
+        if (!cancelled && Array.isArray(res)) {
+          setRemoteLanguages(res);
+        }
+      } catch {
+        // ignore search errors
+      } finally {
+        if (!cancelled) setRemoteLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchText, filteredItems.length, onSearchLanguages]);
+
   if (isLoading && languages.length === 0) {
     return <CircularProgress size={22} />;
   }
@@ -76,18 +140,16 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   );
 
   const currentLangInfo =
-    languages.find((l) => l.languageCode === currentLang) || languages[0];
-
-  const itemsSource =
-    Array.isArray(localizedLanguages) && localizedLanguages.length > 0
-      ? localizedLanguages
-      : languages;
+    languages.find((l) => l.languageCode === currentLang) ||
+    remoteLanguages.find((l) => l.languageCode === currentLang) ||
+    languages[0];
 
   return (
     <FormControl size="small" sx={{ minWidth: compact ? 165 : 225 }}>
       <Select
         value={currentLang}
         onChange={handleChange}
+        onClose={() => setSearchText('')}
         displayEmpty
         renderValue={() =>
           currentLangInfo ? (
@@ -109,6 +171,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           )
         }
         MenuProps={{
+          autoFocus: false,
           slotProps: { paper: { sx: { maxHeight: 420, mt: 1 } } },
         }}
         sx={{
@@ -121,7 +184,38 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           },
         }}
       >
-        {itemsSource.map((lang) => {
+        {searchable && (
+          <ListSubheader
+            sx={{
+              bgcolor: 'background.paper',
+              py: 1,
+              px: 1.25,
+              borderBottom: (th) => `1px solid ${th.palette.divider}`,
+            }}
+          >
+            <TextField
+              size="small"
+              fullWidth
+              autoFocus
+              placeholder={currentLang === 'fa' ? 'جستجوی زبان...' : 'Search language...'}
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchRoundedIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                  endAdornment: remoteLoading ? <CircularProgress size={14} /> : null,
+                },
+              }}
+            />
+          </ListSubheader>
+        )}
+
+        {filteredItems.map((lang) => {
           const rawLang =
             languages.find((l) => l.languageCode === lang.languageCode) || lang;
           const itemIsRtl = rawLang.textDirection?.toLowerCase() === 'rtl';

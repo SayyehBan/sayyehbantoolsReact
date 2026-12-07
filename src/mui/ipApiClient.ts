@@ -1,6 +1,5 @@
 import React from 'react';
-import ReactCountryFlag from 'react-country-flag';
-import FlagIranSvg from '../assets/Flag_Iran.svg';
+import { LanguageFlag } from './LanguageFlag';
 
 export interface IpServiceApiConfig {
   /** Base URL for API_IP_Addresses (e.g. "http://localhost:8095/ip/api/v1" or "http://localhost:93/api/v1"). */
@@ -92,27 +91,12 @@ export const renderCountryFlagBadge = (
 ) => {
   const code = (countryCode || '').trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(code)) return null;
-  const flagStyle: React.CSSProperties = {
+  return React.createElement(LanguageFlag, {
+    countryCode: code,
+    alt: label || code,
+    title: label || code,
     width: size === 'sm' ? 20 : 26,
     height: size === 'sm' ? 15 : 19,
-    borderRadius: 3,
-    objectFit: 'cover',
-    flexShrink: 0,
-    display: 'inline-block',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.2)',
-  };
-  if (code === 'IR') {
-    return React.createElement('img', {
-      src: FlagIranSvg,
-      alt: label || 'Iran',
-      title: label || 'Iran',
-      style: flagStyle,
-    });
-  }
-  return React.createElement(ReactCountryFlag, {
-    countryCode: code,
-    svg: true,
-    title: label || code,
-    style: flagStyle,
+    style: { borderRadius: 3, boxShadow: '0 1px 4px rgba(0,0,0,0.2)' },
   });
 };

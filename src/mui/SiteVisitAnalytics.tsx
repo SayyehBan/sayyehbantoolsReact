@@ -15,7 +15,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -44,6 +43,7 @@ import { DEFAULT_PAGE_SIZE_OPTIONS } from '../utilities/pager';
 import { formatDateTime } from '../dateTime/localeDateTime';
 import { MONO_FONT } from './theme';
 import { SayyehBanPagination } from './SayyehBanPagination';
+import { SayyehBanSelect } from './SayyehBanSelect';
 import {
   IpServiceApiConfig,
   renderCountryFlagBadge,
@@ -439,28 +439,41 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
 
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
           {allowSiteSelector && (
-            <TextField
-              select
-              size="small"
+            <SayyehBanSelect<WebsiteSummaryItem>
               label={mt('sb_visits_site_selector', 'نام سایت (کلید آمار)', 'Website Key')}
-              value={selectedSite}
-              onChange={(e) => {
-                setSelectedSite(e.target.value);
+              value={selectedSite === 'ALL' ? '' : selectedSite}
+              languageCode={lang}
+              allowEmpty
+              emptyLabel={mt('sb_visits_all_sites', 'همه سایت‌ها', 'All Websites')}
+              options={
+                selectedSite !== 'ALL' && !websites.some((w) => w.softwareCode === selectedSite)
+                  ? [
+                      ...websites,
+                      {
+                        softwareID: 0,
+                        softwareCode: selectedSite,
+                        softwareName: selectedSite,
+                        totalVisits: 0,
+                        uniqueIPs: 0,
+                      },
+                    ]
+                  : websites
+              }
+              getOptionValue={(w) => w.softwareCode}
+              getOptionLabel={(w) => `${w.softwareName || w.softwareCode} (${w.totalVisits})`}
+              getOptionSearchText={(w) => `${w.softwareCode} ${w.softwareName || ''}`}
+              onRemoteSearch={async (q) => {
+                const res = await requestIpApi<WebsiteSummaryItem[]>(apiConfig, '/SiteVisits/GetWebsites', {
+                  query: { languageCode: lang, searchText: q || undefined },
+                });
+                return Array.isArray(res) ? res : [];
+              }}
+              onChange={(val) => {
+                setSelectedSite(val ? String(val) : 'ALL');
                 setPage(1);
               }}
-              sx={{ minWidth: 200 }}
-            >
-              <MenuItem value="ALL">{mt('sb_visits_all_sites', 'همه سایت‌ها', 'All Websites')}</MenuItem>
-              {websites.map((w) => (
-                <MenuItem key={w.softwareID} value={w.softwareCode}>
-                  {w.softwareName || w.softwareCode} ({w.totalVisits})
-                </MenuItem>
-              ))}
-              {selectedSite !== 'ALL' &&
-                !websites.some((w) => w.softwareCode === selectedSite) && (
-                  <MenuItem value={selectedSite}>{selectedSite}</MenuItem>
-                )}
-            </TextField>
+              sx={{ minWidth: 230 }}
+            />
           )}
 
           {showManualTrackButton && (

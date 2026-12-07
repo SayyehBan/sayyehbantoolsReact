@@ -15,7 +15,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -59,6 +58,7 @@ import {
 } from '../audit/types';
 import { MONO_FONT } from './theme';
 import { SayyehBanPagination } from './SayyehBanPagination';
+import { SayyehBanSelect } from './SayyehBanSelect';
 import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
@@ -405,39 +405,41 @@ export const AuditActivityHistory: React.FC<AuditActivityHistoryProps> = ({
               />
             </Grid>
             <Grid size={{ xs: 6, md: 2.5 }}>
-              <TextField
-                select
-                fullWidth
-                size="small"
+              <SayyehBanSelect
                 label={mt('sb_audit_filter_approval', 'وضعیت تأیید', 'Approval Status')}
-                value={approvalFilter}
-                onChange={(e) => {
-                  setApprovalFilter(e.target.value as any);
+                value={approvalFilter === 'all' ? '' : approvalFilter}
+                languageCode={lang}
+                searchable={false}
+                allowEmpty
+                emptyLabel={mt('sb_audit_filter_all', 'همه', 'All')}
+                options={[
+                  { value: 'pending', label: mt('sb_audit_status_pending', 'در انتظار تأیید', 'Pending') },
+                  { value: 'approved', label: mt('sb_audit_status_approved', 'تأیید شده', 'Approved') },
+                  { value: 'rejected', label: mt('sb_audit_status_rejected', 'رد شده', 'Rejected') },
+                ]}
+                onChange={(v) => {
+                  setApprovalFilter((v ? String(v) : 'all') as any);
                   setPage(1);
                 }}
-              >
-                <MenuItem value="all">{mt('sb_audit_filter_all', 'همه', 'All')}</MenuItem>
-                <MenuItem value="pending">{mt('sb_audit_status_pending', 'در انتظار تأیید', 'Pending')}</MenuItem>
-                <MenuItem value="approved">{mt('sb_audit_status_approved', 'تأیید شده', 'Approved')}</MenuItem>
-                <MenuItem value="rejected">{mt('sb_audit_status_rejected', 'رد شده', 'Rejected')}</MenuItem>
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 12, md: 2.5 }}>
-              <TextField
-                select
-                fullWidth
-                size="small"
+              <SayyehBanSelect
                 label={mt('sb_audit_filter_importance', 'سطح اهمیت', 'Importance')}
-                value={importanceFilter}
-                onChange={(e) => {
-                  setImportanceFilter(e.target.value);
+                value={importanceFilter === 'all' ? '' : importanceFilter}
+                languageCode={lang}
+                searchable={false}
+                allowEmpty
+                emptyLabel={mt('sb_audit_filter_all', 'همه', 'All')}
+                options={[
+                  { value: '2', label: mt('sb_audit_importance_important', 'مهم', 'Important') },
+                  { value: '3', label: mt('sb_audit_importance_critical', 'حیاتی', 'Critical') },
+                ]}
+                onChange={(v) => {
+                  setImportanceFilter(v ? String(v) : 'all');
                   setPage(1);
                 }}
-              >
-                <MenuItem value="all">{mt('sb_audit_filter_all', 'همه', 'All')}</MenuItem>
-                <MenuItem value="2">{mt('sb_audit_importance_important', 'مهم', 'Important')}</MenuItem>
-                <MenuItem value="3">{mt('sb_audit_importance_critical', 'حیاتی', 'Critical')}</MenuItem>
-              </TextField>
+              />
             </Grid>
           </Grid>
 

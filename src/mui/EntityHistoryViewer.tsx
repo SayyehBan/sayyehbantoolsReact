@@ -15,7 +15,6 @@ import {
   IconButton,
   InputAdornment,
   LinearProgress,
-  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -58,6 +57,7 @@ import {
 } from '../audit/types';
 import { MONO_FONT } from './theme';
 import { SayyehBanPagination } from './SayyehBanPagination';
+import { SayyehBanSelect } from './SayyehBanSelect';
 import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
@@ -367,24 +367,21 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
-              <TextField
-                select
-                fullWidth
-                size="small"
+              <SayyehBanSelect<HistoryTableOption>
                 label={mt('sb_history_table_select', 'جدول سابقه (*History)', 'History Table')}
-                value={selectedTable}
-                onChange={(e) => {
-                  setSelectedTable(e.target.value);
+                value={selectedTable === 'all' ? '' : selectedTable}
+                languageCode={lang}
+                allowEmpty
+                emptyLabel={mt('sb_history_all_tables', 'همه جداول سابقه', 'All History Tables')}
+                options={historyTables}
+                getOptionValue={(o) => o.value}
+                getOptionLabel={(o) => o.label || o.value}
+                getOptionSearchText={(o) => `${o.value} ${o.label}`}
+                onChange={(v) => {
+                  setSelectedTable(v ? String(v) : 'all');
                   setPage(1);
                 }}
-              >
-                <MenuItem value="all">{mt('sb_history_all_tables', 'همه جداول سابقه', 'All History Tables')}</MenuItem>
-                {historyTables.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label || opt.value}
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
             </Grid>
             <Grid size={{ xs: 6, md: 2.5 }}>
               <TextField
@@ -400,22 +397,23 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
               />
             </Grid>
             <Grid size={{ xs: 6, md: 2.5 }}>
-              <TextField
-                select
-                fullWidth
-                size="small"
+              <SayyehBanSelect
                 label={mt('sb_audit_filter_approval', 'وضعیت تأیید', 'Approval Status')}
-                value={approvalFilter}
-                onChange={(e) => {
-                  setApprovalFilter(e.target.value as any);
+                value={approvalFilter === 'all' ? '' : approvalFilter}
+                languageCode={lang}
+                searchable={false}
+                allowEmpty
+                emptyLabel={mt('sb_audit_filter_all', 'همه', 'All')}
+                options={[
+                  { value: 'pending', label: mt('sb_audit_status_pending', 'در انتظار تأیید', 'Pending') },
+                  { value: 'approved', label: mt('sb_audit_status_approved', 'تأیید شده', 'Approved') },
+                  { value: 'rejected', label: mt('sb_audit_status_rejected', 'رد شده', 'Rejected') },
+                ]}
+                onChange={(v) => {
+                  setApprovalFilter((v ? String(v) : 'all') as any);
                   setPage(1);
                 }}
-              >
-                <MenuItem value="all">{mt('sb_audit_filter_all', 'همه', 'All')}</MenuItem>
-                <MenuItem value="pending">{mt('sb_audit_status_pending', 'در انتظار تأیید', 'Pending')}</MenuItem>
-                <MenuItem value="approved">{mt('sb_audit_status_approved', 'تأیید شده', 'Approved')}</MenuItem>
-                <MenuItem value="rejected">{mt('sb_audit_status_rejected', 'رد شده', 'Rejected')}</MenuItem>
-              </TextField>
+              />
             </Grid>
           </Grid>
 
