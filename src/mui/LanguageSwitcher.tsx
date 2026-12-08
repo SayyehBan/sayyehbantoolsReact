@@ -13,6 +13,8 @@ import {
   Typography,
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import { normalizeLanguageSearchText } from '../languages/translationLanguageOptions';
+import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
 
@@ -20,6 +22,7 @@ export interface LanguageSwitcherProps {
   compact?: boolean;
   languages: readonly LanguageRecord[];
   localizedLanguages?: readonly LanguageRecord[];
+  extraLocalizedLanguages?: readonly LanguageRecord[];
   isLoading?: boolean;
   getDirection: (langCode: string) => 'rtl' | 'ltr';
   iranFlagSrc?: string;
@@ -32,6 +35,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   compact = false,
   languages = [],
   localizedLanguages = [],
+  extraLocalizedLanguages = [],
   isLoading = false,
   getDirection,
   iranFlagSrc,
@@ -83,19 +87,39 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
     return [...base, ...remoteLanguages.filter((l) => !seen.has(l.languageCode))];
   }, [localizedLanguages, languages, remoteLanguages]);
 
+  const extraSearchMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const item of [...localizedLanguages, ...extraLocalizedLanguages]) {
+      const code = normalizeLanguageCode(item?.languageCode, '');
+      if (!code) continue;
+      const arr = map.get(code) ?? [];
+      if (item.languageName) arr.push(item.languageName);
+      if (item.localizedLanguageNames) arr.push(item.localizedLanguageNames);
+      if (item.languageCodeRegion) arr.push(item.languageCodeRegion);
+      map.set(code, arr);
+    }
+    return map;
+  }, [localizedLanguages, extraLocalizedLanguages]);
+
   const filteredItems = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
+    const q = normalizeLanguageSearchText(searchText);
     if (!q) return itemsSource;
     return itemsSource.filter((lang) => {
-      const rawLang = languages.find((l) => l.languageCode === lang.languageCode) || lang;
-      return (
-        (lang.languageCode || '').toLowerCase().includes(q) ||
-        (lang.languageName || '').toLowerCase().includes(q) ||
-        (rawLang.localizedLanguageNames || '').toLowerCase().includes(q) ||
-        (rawLang.languageCodeRegion || '').toLowerCase().includes(q)
-      );
+      const code = normalizeLanguageCode(lang?.languageCode, '');
+      const rawLang = languages.find((l) => normalizeLanguageCode(l.languageCode, '') === code) || lang;
+      const extra = extraSearchMap.get(code) ?? [];
+      const parts = [
+        lang.languageCode,
+        lang.languageName,
+        lang.localizedLanguageNames,
+        rawLang.localizedLanguageNames,
+        rawLang.languageName,
+        rawLang.languageCodeRegion,
+        ...extra,
+      ].filter(Boolean);
+      return parts.some((p) => normalizeLanguageSearchText(p).includes(q));
     });
-  }, [itemsSource, languages, searchText]);
+  }, [itemsSource, languages, extraSearchMap, searchText]);
 
   useEffect(() => {
     if (!onSearchLanguages) return;

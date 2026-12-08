@@ -94,18 +94,20 @@ describe('Languages & String Extensions', () => {
     const languages = [
       { languageCode: 'fa', languageCodeRegion: 'fa-IR', localizedLanguageNames: 'پارسی', textDirection: 'rtl' },
       { languageCode: 'en', languageCodeRegion: 'en-US', localizedLanguageNames: 'English', textDirection: 'ltr' },
-      { languageCode: 'zh', languageCodeRegion: 'zh-CN', localizedLanguageNames: '中文', textDirection: 'ltr' },
+      { languageCode: 'he', languageCodeRegion: 'he-IL', localizedLanguageNames: 'עברית', textDirection: 'rtl' },
     ];
+    // Matches LanguagesCodeGetAll API payload where localizedLanguageNames is native and languageName is translated
     const localized = [
-      { languageCode: 'fa', localizedLanguageNames: 'فارسی' },
-      { languageCode: 'en', localizedLanguageNames: 'انگلیسی' },
-      { languageCode: 'zh', localizedLanguageNames: 'چینی' },
+      { languageCode: 'fa', localizedLanguageNames: 'پارسی', languageName: 'پارسی' },
+      { languageCode: 'en', localizedLanguageNames: 'English', languageName: 'انگلیسی' },
+      { languageCode: 'he', localizedLanguageNames: 'עברית', languageName: 'عبری' },
     ];
 
     // Boolean = true -> show all languages, marking already translated ones
     const allMode = buildTranslationLanguageOptions({
       languages,
       localizedLanguages: localized,
+      extraLocalizedLanguages: [{ languageCode: 'he', languageName: 'Hebrew' }],
       translatedLanguageCodes: ['fa-IR'],
       showAllLanguages: true,
     });
@@ -114,13 +116,16 @@ describe('Languages & String Extensions', () => {
     assert.equal(allMode.untranslatedCount, 2);
     assert.equal(allMode.options.length, 3);
     assert.equal(allMode.options.find((o) => o.code === 'fa')?.isTranslated, true);
-    assert.equal(allMode.options.find((o) => o.code === 'en')?.isTranslated, false);
+    assert.equal(allMode.options.find((o) => o.code === 'he')?.isTranslated, false);
 
-    // Search text covers native name, localized name, code, and region
-    const enOpt = allMode.options.find((o) => o.code === 'en');
-    assert.ok(enOpt?.searchText.includes('English'));
-    assert.ok(enOpt?.searchText.includes('انگلیسی'));
-    assert.ok(enOpt?.searchText.includes('en-US'));
+    // Search text covers native name, translated languageName, extraLocalizedLanguages, code, and region
+    const heOpt = allMode.options.find((o) => o.code === 'he');
+    assert.equal(heOpt?.nativeName, 'עברית');
+    assert.equal(heOpt?.localizedName, 'عبری');
+    assert.ok(heOpt?.searchText.includes('עברית'));
+    assert.ok(heOpt?.searchText.includes('عبری'));
+    assert.ok(heOpt?.searchText.includes('Hebrew'));
+    assert.ok(heOpt?.searchText.includes('he-IL'));
 
     // Cross-keyboard Arabic/Persian normalization (ي/ك -> ی/ک)
     assert.equal(normalizeLanguageSearchText('انگليسي'), 'انگلیسی');
@@ -134,14 +139,14 @@ describe('Languages & String Extensions', () => {
     });
     assert.deepEqual(
       untranslatedMode.options.map((o) => o.code),
-      ['en', 'zh']
+      ['en', 'he']
     );
 
     // When all languages are translated -> empty list in false mode
     const completeMode = buildTranslationLanguageOptions({
       languages,
       localizedLanguages: localized,
-      translatedLanguageCodes: ['fa', 'en', 'zh'],
+      translatedLanguageCodes: ['fa', 'en', 'he'],
       showAllLanguages: false,
     });
     assert.equal(completeMode.options.length, 0);

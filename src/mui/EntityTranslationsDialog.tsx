@@ -47,6 +47,8 @@ export interface SharedEntityTranslationsDialogProps {
   languages: readonly LanguageRecord[];
   /** Optional localized language names (from LanguagesCodeGetAll) for searching in active UI language. */
   localizedLanguages?: readonly LanguageRecord[];
+  /** Additional localized lists (e.g. English/Persian names) indexed for cross-language search. */
+  extraLocalizedLanguages?: readonly LanguageRecord[];
   iranFlagSrc?: string;
   translations?: any[];
   isFetching?: boolean;
@@ -74,6 +76,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   titleLabel,
   languages,
   localizedLanguages = [],
+  extraLocalizedLanguages = [],
   iranFlagSrc,
   translations = [],
   isFetching = false,
@@ -312,6 +315,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
               <TranslationLanguageSelect
                 languages={languages}
                 localizedLanguages={localizedLanguages}
+                extraLocalizedLanguages={extraLocalizedLanguages}
                 iranFlagSrc={iranFlagSrc}
                 translatedLanguageCodes={translatedCodes}
                 showAllLanguages={effectiveShowAll}

@@ -25,6 +25,8 @@ export interface TranslationLanguageOption {
 export interface BuildTranslationLanguageOptionsParams {
   languages?: readonly TranslationLanguageRecord[];
   localizedLanguages?: readonly TranslationLanguageRecord[];
+  /** Additional localized records (e.g. English/Persian fallback names) indexed for multi-language search. */
+  extraLocalizedLanguages?: readonly TranslationLanguageRecord[];
   extraLanguages?: readonly TranslationLanguageRecord[];
   translatedLanguageCodes?: readonly string[];
   /** true = show all languages; false = show only untranslated languages */
@@ -59,6 +61,7 @@ export function normalizeLanguageSearchText(value?: string | null): string {
 export function buildTranslationLanguageOptions({
   languages = [],
   localizedLanguages = [],
+  extraLocalizedLanguages = [],
   extraLanguages = [],
   translatedLanguageCodes = [],
   showAllLanguages = true,
@@ -75,6 +78,17 @@ export function buildTranslationLanguageOptions({
     if (clean && !localizedMap.has(clean)) {
       localizedMap.set(clean, item);
     }
+  }
+
+  const extraNamesByCode = new Map<string, string[]>();
+  for (const item of extraLocalizedLanguages) {
+    const clean = normalizeLanguageCode(item?.languageCode, '');
+    if (!clean) continue;
+    const list = extraNamesByCode.get(clean) ?? [];
+    if (item.languageName) list.push(item.languageName);
+    if (item.localizedLanguageNames) list.push(item.localizedLanguageNames);
+    if (item.languageCodeRegion) list.push(item.languageCodeRegion);
+    extraNamesByCode.set(clean, list);
   }
 
   const baseSource =
@@ -114,14 +128,17 @@ export function buildTranslationLanguageOptions({
 
     const fallbackMeta = findLanguage(code);
     const localizedRec = localizedMap.get(code);
+
+    // `localizedLanguageNames` is the native name (e.g. "עברית"), while `languageName` is the translated name in active UI language (e.g. "عبری").
     const nativeName =
       item.localizedLanguageNames ||
+      localizedRec?.localizedLanguageNames ||
       item.languageName ||
       fallbackMeta?.nativeName ||
       code;
     const localizedName =
-      localizedRec?.localizedLanguageNames ||
       localizedRec?.languageName ||
+      item.languageName ||
       '';
     const regionCode =
       item.languageCodeRegion ||
@@ -142,6 +159,7 @@ export function buildTranslationLanguageOptions({
         ? `${nativeName} — ${localizedName} (${code})`
         : `${nativeName} (${code})`;
 
+    const extraNames = extraNamesByCode.get(code) ?? [];
     const rawParts = [
       code,
       code.toUpperCase(),
@@ -149,7 +167,11 @@ export function buildTranslationLanguageOptions({
       nativeName,
       localizedName,
       item.languageName,
+      localizedRec?.languageName,
+      localizedRec?.localizedLanguageNames,
       fallbackMeta?.nativeName,
+      fallbackMeta?.persianName,
+      ...extraNames,
     ].filter(Boolean) as string[];
 
     const normalizedParts = rawParts.map((p) => normalizeLanguageSearchText(p));

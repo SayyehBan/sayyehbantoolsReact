@@ -25,6 +25,8 @@ export interface TranslationLanguageSelectProps {
   languages?: readonly LanguageRecord[];
   /** Optional localized language names (e.g. from LanguagesCodeGetAll for active UI language). */
   localizedLanguages?: readonly LanguageRecord[];
+  /** Additional localized lists (e.g. English/Persian names) indexed for cross-language search. */
+  extraLocalizedLanguages?: readonly LanguageRecord[];
   /** Currently selected 2-letter language code (or empty string). */
   value?: string | null;
   onChange: (languageCode: string, selectedOption: TranslationLanguageOption | null) => void;
@@ -69,6 +71,7 @@ export interface TranslationLanguageSelectProps {
 export const TranslationLanguageSelect: React.FC<TranslationLanguageSelectProps> = ({
   languages = [],
   localizedLanguages = [],
+  extraLocalizedLanguages = [],
   value = '',
   onChange,
   translatedLanguageCodes,
@@ -109,10 +112,11 @@ export const TranslationLanguageSelect: React.FC<TranslationLanguageSelectProps>
       buildTranslationLanguageOptions({
         languages,
         localizedLanguages,
+        extraLocalizedLanguages,
         translatedLanguageCodes: translatedLanguageCodes ?? [],
         showAllLanguages: effectiveShowAll,
       }),
-    [languages, localizedLanguages, translatedLanguageCodes, effectiveShowAll]
+    [languages, localizedLanguages, extraLocalizedLanguages, translatedLanguageCodes, effectiveShowAll]
   );
 
   const normalizedSelected = value ? normalizeLanguageCode(String(value), '') : '';
@@ -133,12 +137,13 @@ export const TranslationLanguageSelect: React.FC<TranslationLanguageSelectProps>
       const built = buildTranslationLanguageOptions({
         languages: rawResults,
         localizedLanguages,
+        extraLocalizedLanguages,
         translatedLanguageCodes: translatedLanguageCodes ?? [],
         showAllLanguages: effectiveShowAll,
       });
       return built.options;
     };
-  }, [onRemoteSearch, localizedLanguages, translatedLanguageCodes, effectiveShowAll]);
+  }, [onRemoteSearch, localizedLanguages, extraLocalizedLanguages, translatedLanguageCodes, effectiveShowAll]);
 
   const handleToggleChange = useCallback(
     (next: boolean) => {
@@ -228,6 +233,7 @@ export const TranslationLanguageSelect: React.FC<TranslationLanguageSelectProps>
         size={size}
         disabled={disabled}
         required={required}
+        disableNativeRequired
         error={error}
         helperText={helperText}
         loading={loading}

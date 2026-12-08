@@ -36,6 +36,8 @@ export interface SayyehBanSelectProps<T = any> {
   fullWidth?: boolean;
   disabled?: boolean;
   required?: boolean;
+  /** Render the required asterisk on the label without native HTML5 input validation popup. */
+  disableNativeRequired?: boolean;
   error?: boolean;
   helperText?: string;
   loading?: boolean;
@@ -93,6 +95,7 @@ export function SayyehBanSelect<T = any>({
   fullWidth = true,
   disabled = false,
   required = false,
+  disableNativeRequired = false,
   error = false,
   helperText,
   loading = false,
@@ -294,7 +297,7 @@ export function SayyehBanSelect<T = any>({
       fullWidth={fullWidth}
       size={size}
       disabled={disabled}
-      disableClearable={!allowEmpty && required}
+      disableClearable={!allowEmpty && required && !disableNativeRequired}
       options={wrappedOptions}
       loading={isLoadingNow}
       loadingText={mt('sb_select_searching', 'در حال جستجو در دیتابیس...', 'Searching database...')}
@@ -374,11 +377,15 @@ export function SayyehBanSelect<T = any>({
             {...params}
             label={label}
             placeholder={placeholder}
-            required={required}
+            required={required && !disableNativeRequired}
             error={error}
             helperText={helperText}
             slotProps={{
               ...params.slotProps,
+              inputLabel: {
+                ...params.slotProps.inputLabel,
+                required: Boolean(required),
+              } as any,
               input: {
                 ...params.slotProps.input,
                 startAdornment: (

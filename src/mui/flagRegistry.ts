@@ -86,7 +86,7 @@ export function resolveFlagCountryCode(
   }
 
   const explicitCc = (countryCode || '').trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(explicitCc) && explicitCc !== 'UN') {
+  if (/^[A-Z]{2}$/.test(explicitCc) && !['UN', 'XX', 'ZZ', 'T1', 'A1', 'A2', 'O1'].includes(explicitCc)) {
     return explicitCc;
   }
   if (/^[A-Z]{2}-[A-Z]{2,3}$/.test(explicitCc)) {

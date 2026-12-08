@@ -1,13 +1,15 @@
 import React from 'react';
+import ReactCountryFlag from 'react-country-flag';
 import {
   FLAG_IRAN_SRC,
   FLAG_UN_SRC,
   isIranOrPersianCode,
   resolveFlagCountryCode,
-  useBundledFlagSrc,
 } from './flagRegistry';
 
 export { FLAG_IRAN_SRC, resolveFlagCountryCode };
+
+const NON_ISO_FALLBACK_CODES = new Set(['UN', 'XX', 'ZZ', 'T1', 'A1', 'A2', 'O1']);
 
 export function getCountryCodeFromRegion(
   region?: string | null,
@@ -38,9 +40,9 @@ export interface LanguageFlagProps {
 }
 
 /**
- * Shared offline bundled flag renderer inside @sayyehban/sayyehbantools.
- * Always renders Flag_Iran.svg for `fa` / `fa-*` / `IR`, and uses bundled 4x3 SVG flags
- * for all countries with zero external CDN requests.
+ * Shared flag renderer inside @sayyehban/sayyehbantools.
+ * Always renders Flag_Iran.svg for `fa` / `fa-*` / `IR`, and uses `react-country-flag`
+ * (`svg`) for all other ISO country codes.
  */
 export const LanguageFlag: React.FC<LanguageFlagProps> = ({
   countryCode,
@@ -64,8 +66,6 @@ export const LanguageFlag: React.FC<LanguageFlagProps> = ({
   const computedWidth =
     width ?? (size ? Math.round((size * 4) / 3) : 24);
 
-  const src = useBundledFlagSrc(resolvedCode, iranFlagSrc);
-
   const flagStyle: React.CSSProperties = {
     width: computedWidth,
     height: computedHeight,
@@ -77,12 +77,40 @@ export const LanguageFlag: React.FC<LanguageFlagProps> = ({
     ...style,
   };
 
+  if (resolvedCode === 'IR') {
+    return (
+      <img
+        src={iranFlagSrc || FLAG_IRAN_SRC}
+        alt={alt || 'Iran'}
+        title={title || alt || 'IR'}
+        style={flagStyle}
+      />
+    );
+  }
+
+  const normalizedUpper = resolvedCode.trim().toUpperCase();
+  const baseCountry = normalizedUpper.includes('-')
+    ? normalizedUpper.split('-')[0]
+    : normalizedUpper;
+
+  if (!/^[A-Z]{2}$/.test(baseCountry) || NON_ISO_FALLBACK_CODES.has(baseCountry)) {
+    return (
+      <img
+        src={FLAG_UN_SRC}
+        alt={alt || languageCode || resolvedCode}
+        title={title || alt || resolvedCode}
+        style={flagStyle}
+      />
+    );
+  }
+
   return (
-    <img
-      src={src || FLAG_UN_SRC}
-      alt={alt || (resolvedCode === 'IR' ? 'Iran' : languageCode || resolvedCode)}
-      title={title || alt || resolvedCode}
+    <ReactCountryFlag
+      countryCode={baseCountry}
+      svg
       style={flagStyle}
+      aria-label={alt || languageCode || baseCountry}
+      title={title || alt || baseCountry}
     />
   );
 };

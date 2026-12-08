@@ -67,6 +67,10 @@ import {
   translateItemsDirect,
 } from '../ai/aiTranslationClient';
 import { SUPPORTED_LANGUAGES_FALLBACK } from '../languages/supportedLanguages';
+import {
+  buildTranslationLanguageOptions,
+  normalizeLanguageSearchText,
+} from '../languages/translationLanguageOptions';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
@@ -84,6 +88,8 @@ export interface AiTranslationAgentProps {
   languages?: readonly LanguageRecord[];
   /** Optional localized language names for searching in active UI language */
   localizedLanguages?: readonly LanguageRecord[];
+  /** Additional localized names (e.g. English/Persian) for cross-language search */
+  extraLocalizedLanguages?: readonly LanguageRecord[];
   /** Current active language in the UI or studio — becomes the default source language */
   activeLanguage?: string;
   /** Optional items from a table/grid/page for single or multi-item selection */
@@ -130,6 +136,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   onClose,
   languages,
   localizedLanguages = [],
+  extraLocalizedLanguages = [],
   activeLanguage = 'fa',
   items = [],
   preselectedKeys,
@@ -283,18 +290,24 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     });
   }, [effectiveItems, itemSearch, sourceLang]);
 
+  const targetLanguageOptions = useMemo(
+    () =>
+      buildTranslationLanguageOptions({
+        languages: resolvedLanguages,
+        localizedLanguages,
+        extraLocalizedLanguages,
+        showAllLanguages: true,
+      }).options.filter((opt) => opt.code !== sourceLang),
+    [resolvedLanguages, localizedLanguages, extraLocalizedLanguages, sourceLang]
+  );
+
   const filteredTargetLanguages = useMemo(() => {
-    const q = langSearch.trim().toLowerCase();
-    return resolvedLanguages.filter((l) => {
-      if (l.languageCode.toLowerCase() === sourceLang) return false;
-      if (!q) return true;
-      return (
-        l.languageCode.toLowerCase().includes(q) ||
-        (l.localizedLanguageNames || '').toLowerCase().includes(q) ||
-        (l.languageName || '').toLowerCase().includes(q)
-      );
-    });
-  }, [resolvedLanguages, sourceLang, langSearch]);
+    const q = normalizeLanguageSearchText(langSearch);
+    if (!q) return targetLanguageOptions;
+    return targetLanguageOptions.filter((opt) =>
+      normalizeLanguageSearchText(opt.searchText).includes(q)
+    );
+  }, [targetLanguageOptions, langSearch]);
 
   const persistProfiles = (next: AiAgentProfile[]) => {
     setProfiles(next);
@@ -704,6 +717,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             size="small"
             languages={resolvedLanguages}
             localizedLanguages={localizedLanguages}
+            extraLocalizedLanguages={extraLocalizedLanguages}
             iranFlagSrc={iranFlagSrc}
             languageCode={normalizedActiveLang}
             label="زبان مبدأ پیش‌فرض (زبان فعلی)"
@@ -761,19 +775,19 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                     onChange={(e) => setLangSearch(e.target.value)}
                   />
                 </Box>
-                {filteredTargetLanguages.map((l) => (
-                  <MenuItem key={l.languageCode} value={l.languageCode}>
-                    <Checkbox checked={targetLangs.includes(l.languageCode)} />
+                {filteredTargetLanguages.map((opt) => (
+                  <MenuItem key={opt.code} value={opt.code}>
+                    <Checkbox checked={targetLangs.includes(opt.code)} />
                     <LanguageFlag
-                      languageCode={l.languageCode}
-                      regionCode={l.languageCodeRegion}
+                      languageCode={opt.code}
+                      regionCode={opt.regionCode}
                       iranFlagSrc={iranFlagSrc}
                       width={20}
                       height={15}
                       style={{ marginInlineEnd: 8 }}
                     />
                     <ListItemText
-                      primary={`${l.languageCode} — ${l.localizedLanguageNames || l.languageName || ''}`}
+                      primary={`${opt.code} — ${opt.nativeName}${opt.localizedName && opt.localizedName !== opt.nativeName ? ` (${opt.localizedName})` : ''}`}
                     />
                   </MenuItem>
                 ))}
