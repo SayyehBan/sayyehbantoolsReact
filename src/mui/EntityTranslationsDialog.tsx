@@ -417,12 +417,14 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       try {
         const extraPayload: Record<string, any> = {};
         for (const f of extraFields) {
-          extraPayload[f.name] = String(values[f.name] ?? '').trim() || null;
+          extraPayload[f.name] = String(values[f.name] ?? '').replace(/[ \t\u00A0]+/g, ' ').trim() || null;
         }
+        const cleanedTitleInput = String(values.title ?? '').replace(/[ \t\u00A0]+/g, ' ').trim() || null;
+        const cleanedDescInput = String(values.description ?? '').replace(/[ \t\u00A0]+/g, ' ').trim() || null;
         const res = await onSaveTranslation({
           languageCode: normalizedLang,
-          title: String(values.title ?? '').trim() || null,
-          description: String(values.description ?? '').trim() || null,
+          title: cleanedTitleInput,
+          description: cleanedDescInput,
           isApproved: Boolean(values.isApproved),
           ...extraPayload,
         });
@@ -437,6 +439,12 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
             )
           );
           return;
+        }
+        const savedData = res?.data;
+        formik.setFieldValue('title', savedData?.title ?? cleanedTitleInput ?? '', false);
+        formik.setFieldValue('description', savedData?.description ?? cleanedDescInput ?? '', false);
+        for (const f of extraFields) {
+          formik.setFieldValue(f.name, savedData?.[f.name] ?? extraPayload[f.name] ?? '', false);
         }
         successMessage(
           resolveUiApiMessage(
