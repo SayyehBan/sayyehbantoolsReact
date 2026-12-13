@@ -96,6 +96,8 @@ export interface SharedEntityTranslationsDialogProps {
   onSearchLanguages?: (query: string) => Promise<readonly LanguageRecord[]>;
   onSaveTranslation: (payload: Record<string, any>) => Promise<any>;
   onDeleteTranslation?: (translationId: number | string) => Promise<void> | void;
+  /** Whether approved translations with content can be deleted directly (defaults to true for backward compatibility). */
+  allowDeleteApproved?: boolean;
   onClose: () => void;
   /** Optional API Gateway URL for backend Ollama fallback in batch auto-translation */
   gatewayUrl?: string;
@@ -104,6 +106,16 @@ export interface SharedEntityTranslationsDialogProps {
 }
 
 const TOP_BATCH_LANGS = ['fa', 'en', 'ar', 'tr', 'de', 'fr', 'es', 'ru', 'zh', 'ja'];
+
+function hasTranslationItemContent(
+  item: any,
+  extraFields: TranslationExtraField[]
+): boolean {
+  if (!item) return false;
+  if (String(item?.title || '').trim()) return true;
+  if (String(item?.description || '').trim()) return true;
+  return extraFields.some((f) => Boolean(String(item?.[f.name] || '').trim()));
+}
 
 export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDialogProps> = ({
   open,
@@ -123,6 +135,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   onSearchLanguages,
   onSaveTranslation,
   onDeleteTranslation,
+  allowDeleteApproved = true,
   onClose,
   gatewayUrl,
   languagePrefix,
@@ -147,6 +160,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchProgress, setBatchProgress] = useState(0);
   const [batchWarnings, setBatchWarnings] = useState<string[]>([]);
+  const [allowRetranslate, setAllowRetranslate] = useState(false);
+  const [batchAutoApprove, setBatchAutoApprove] = useState(true);
+  const [singleTranslating, setSingleTranslating] = useState(false);
 
   // Existing registered translations search & pagination state
   const [existingSearch, setExistingSearch] = useState('');
@@ -162,6 +178,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       setBatchTargetLangs([]);
       setBatchWarnings([]);
       setBatchProgress(0);
+      setAllowRetranslate(false);
+      setBatchAutoApprove(true);
+      setSingleTranslating(false);
       setExistingSearch('');
       setExistingPage(0);
       if (!isControlledShowAll) {
@@ -187,16 +206,39 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
     });
   }, [open, isControlledShowAll, defaultShowAllLanguages, gatewayUrl, languagePrefix, token]);
 
+  const existingByCode = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const item of translations || []) {
+      const code = normalizeLanguageCode(item?.languageCode, '');
+      if (code) map.set(code, item);
+    }
+    return map;
+  }, [translations]);
+
   const translatedCodes = useMemo(
     () =>
       Array.from(
         new Set(
           (translations || [])
+            .filter((item) => hasTranslationItemContent(item, extraFields))
             .map((item) => normalizeLanguageCode(item?.languageCode, ''))
             .filter(Boolean)
         )
       ),
-    [translations]
+    [translations, extraFields]
+  );
+
+  const unapprovedOrEmptyCodes = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (translations || [])
+            .filter((item) => !item?.isApproved || !hasTranslationItemContent(item, extraFields))
+            .map((item) => normalizeLanguageCode(item?.languageCode, ''))
+            .filter(Boolean)
+        )
+      ),
+    [translations, extraFields]
   );
 
   const translatedSet = useMemo(() => new Set(translatedCodes), [translatedCodes]);
@@ -466,10 +508,11 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
 
   const filteredBatchTargets = useMemo(() => {
     const q = normalizeLanguageSearchText(batchLangSearch);
-    const base = untranslatedOptions.filter((opt) => opt.code !== batchSourceLang);
+    const pool = allowRetranslate ? allLangMetaOptions : untranslatedOptions;
+    const base = pool.filter((opt) => opt.code !== batchSourceLang);
     if (!q) return base;
     return base.filter((opt) => normalizeLanguageSearchText(opt.searchText).includes(q));
-  }, [untranslatedOptions, batchLangSearch, batchSourceLang]);
+  }, [allowRetranslate, allLangMetaOptions, untranslatedOptions, batchLangSearch, batchSourceLang]);
 
   const handleBatchTranslate = async () => {
     const srcEntry = batchSourceEntries.find((s) => s.code === batchSourceLang);
@@ -483,7 +526,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       return;
     }
     if (batchTargetLangs.length === 0) {
-      warningMessage('حداقل یک زبان خروجی ترجمه‌نشده انتخاب کنید.');
+      warningMessage('حداقل یک زبان خروجی انتخاب کنید.');
       return;
     }
 
@@ -529,26 +572,43 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       }
 
       let savedCount = 0;
+      const savedLangs = new Set<string>();
       const saveWarnings = [...out.warnings];
       const langEntries = Array.from(byLang.entries());
       for (let i = 0; i < langEntries.length; i++) {
         const [tgtLang, fields] = langEntries[i];
+        const titleText = String(fields.title ?? '').trim();
+        const descText = String(fields.description ?? '').trim();
         const extraPayload: Record<string, any> = {};
+        let hasAnyExtraText = false;
         for (const f of extraFields) {
-          extraPayload[f.name] = String(fields[f.name] ?? '').trim() || null;
+          const val = String(fields[f.name] ?? '').trim();
+          if (val) hasAnyExtraText = true;
+          extraPayload[f.name] = val || null;
+        }
+        if (requireTitle && !titleText) {
+          saveWarnings.push(`[${tgtLang}]: عنوان ترجمه از هوش مصنوعی دریافت نشد و ذخیره نشد.`);
+          setBatchProgress(85 + Math.round(((i + 1) / Math.max(1, langEntries.length)) * 15));
+          continue;
+        }
+        if (!titleText && !descText && !hasAnyExtraText) {
+          saveWarnings.push(`[${tgtLang}]: متن ترجمه‌ای از هوش مصنوعی دریافت نشد.`);
+          setBatchProgress(85 + Math.round(((i + 1) / Math.max(1, langEntries.length)) * 15));
+          continue;
         }
         try {
           const res = await onSaveTranslation({
             languageCode: tgtLang,
-            title: String(fields.title ?? '').trim() || null,
-            description: String(fields.description ?? '').trim() || null,
-            isApproved: Boolean(formik.values.isApproved),
+            title: titleText || null,
+            description: descText || null,
+            isApproved: Boolean(batchAutoApprove),
             ...extraPayload,
           });
           if (res?.success === false) {
             saveWarnings.push(`[${tgtLang}]: ${res.message || 'ذخیره ناموفق'}`);
           } else {
             savedCount++;
+            savedLangs.add(tgtLang);
           }
         } catch (err: any) {
           saveWarnings.push(`[${tgtLang}]: ${err?.data?.message || err?.message || 'خطا در ذخیره'}`);
@@ -559,7 +619,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       setBatchWarnings(saveWarnings);
       if (savedCount > 0) {
         successMessage(`ترجمه و ذخیره برای ${savedCount} زبان با موفقیت انجام شد.`);
-        setBatchTargetLangs((prev) => prev.filter((c) => !byLang.has(c)));
+        setBatchTargetLangs((prev) => prev.filter((c) => !savedLangs.has(c)));
       } else {
         warningMessage('هیچ ترجمه‌ای ذخیره نشد. جزئیات هشدارها را بررسی کنید.');
       }
@@ -567,6 +627,81 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       errorMessage(err?.message || 'خطا در ترجمه هوشمند دسته‌ای.');
     } finally {
       setBatchRunning(false);
+    }
+  };
+
+  const handleSingleAiTranslate = async () => {
+    const targetCode = normalizeLanguageCode(formik.values.languageCode, '');
+    if (!targetCode) {
+      warningMessage('ابتدا یک زبان مقصد انتخاب کنید.');
+      return;
+    }
+    const srcEntry =
+      batchSourceEntries.find((s) => s.code === batchSourceLang && s.code !== targetCode) ||
+      batchSourceEntries.find((s) => s.code !== targetCode);
+    if (!srcEntry) {
+      warningMessage('برای ترجمه هوشمند، حداقل یک زبان دیگر باید دارای متن مبدأ باشد.');
+      return;
+    }
+    const prof = availableBatchProfiles.find((p) => p.id === selectedProfileId) || availableBatchProfiles[0];
+    if (!prof) {
+      warningMessage('هیچ موتور هوش مصنوعی (آنلاین یا آفلاین Ollama) متصل نیست.');
+      return;
+    }
+
+    const inputItems: Array<{ key: string; text: string }> = [];
+    if (srcEntry.title) inputItems.push({ key: 'title', text: srcEntry.title });
+    if (srcEntry.description) inputItems.push({ key: 'description', text: srcEntry.description });
+    for (const f of extraFields) {
+      if (srcEntry.extra[f.name]) {
+        inputItems.push({ key: f.name, text: srcEntry.extra[f.name] });
+      }
+    }
+    if (inputItems.length === 0) {
+      warningMessage('متن زبان مبدأ خالی است.');
+      return;
+    }
+
+    const resolvedGw =
+      gatewayUrl ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('sb_gateway_base_url') || '' : '');
+
+    setSingleTranslating(true);
+    try {
+      const out = await translateItemsDirect(prof, {
+        sourceLanguage: srcEntry.code,
+        targetLanguages: [targetCode],
+        items: inputItems,
+        customPrompt: batchCustomPrompt,
+        gatewayUrl: resolvedGw,
+        languagePrefix,
+        token,
+      });
+
+      const translatedFields: Record<string, string> = {};
+      for (const entry of out.entries) {
+        if (entry.languageCode === targetCode && entry.translatedText?.trim()) {
+          translatedFields[entry.key] = entry.translatedText.trim();
+        }
+      }
+
+      if (Object.keys(translatedFields).length === 0) {
+        warningMessage(out.warnings[0] || `ترجمه‌ای برای زبان '${targetCode}' از هوش مصنوعی دریافت نشد.`);
+        return;
+      }
+
+      if (translatedFields.title) formik.setFieldValue('title', translatedFields.title);
+      if (translatedFields.description) formik.setFieldValue('description', translatedFields.description);
+      for (const f of extraFields) {
+        if (translatedFields[f.name]) {
+          formik.setFieldValue(f.name, translatedFields[f.name]);
+        }
+      }
+      successMessage(`ترجمه ${targetCode.toUpperCase()} آماده شد. پس از بررسی دکمه ذخیره را بزنید.`);
+    } catch (err: any) {
+      errorMessage(err?.message || 'خطا در ترجمه هوشمند.');
+    } finally {
+      setSingleTranslating(false);
     }
   };
 
@@ -597,29 +732,27 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           <span>
             {t('translations_title')} — {titleLabel}
           </span>
-          {!allLanguagesTranslated && (
-            <Button
-              size="small"
-              variant={batchOpen ? 'contained' : 'outlined'}
-              color="secondary"
-              startIcon={<AutoAwesomeRoundedIcon />}
-              endIcon={batchOpen ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
-              onClick={() => setBatchOpen((v) => !v)}
-            >
-              {mt(
-                'sb_trans_batch_title',
-                'ترجمه هوشمند دسته‌ای (AI / Ollama)',
-                'Batch Auto-Translate (AI / Ollama)'
-              )}
-            </Button>
-          )}
+          <Button
+            size="small"
+            variant={batchOpen ? 'contained' : 'outlined'}
+            color="secondary"
+            startIcon={<AutoAwesomeRoundedIcon />}
+            endIcon={batchOpen ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+            onClick={() => setBatchOpen((v) => !v)}
+          >
+            {mt(
+              'sb_trans_batch_title',
+              'ترجمه هوشمند دسته‌ای (AI / Ollama)',
+              'Batch Auto-Translate (AI / Ollama)'
+            )}
+          </Button>
         </Stack>
       </DialogTitle>
       <DialogContent dividers>
         {isFetching && <LinearProgress sx={{ mb: 2 }} />}
 
-        {/* پنل ترجمه هوشمند دسته‌ای زبان‌های ترجمه‌نشده (آنلاین یا آفلاین Ollama) */}
-        <Collapse in={batchOpen && !allLanguagesTranslated}>
+        {/* پنل ترجمه هوشمند دسته‌ای زبان‌های ترجمه‌نشده یا بازترجمه (آنلاین یا آفلاین Ollama) */}
+        <Collapse in={batchOpen}>
           <Paper
             variant="outlined"
             sx={{ p: 2, mb: 2.5, borderRadius: 2, borderColor: 'secondary.main' }}
@@ -801,26 +934,37 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                               onChange={(e) => setBatchLangSearch(e.target.value)}
                             />
                           </Box>
-                          {filteredBatchTargets.map((opt) => (
-                            <MenuItem key={opt.code} value={opt.code}>
-                              <Checkbox checked={batchTargetLangs.includes(opt.code)} />
-                              <LanguageFlag
-                                languageCode={opt.code}
-                                regionCode={opt.regionCode}
-                                iranFlagSrc={iranFlagSrc}
-                                width={18}
-                                height={14}
-                                style={{ marginInlineEnd: 8 }}
-                              />
-                              <ListItemText
-                                primary={`${opt.code.toUpperCase()} — ${opt.nativeName}${
-                                  opt.localizedName && opt.localizedName !== opt.nativeName
-                                    ? ` (${opt.localizedName})`
-                                    : ''
-                                }`}
-                              />
-                            </MenuItem>
-                          ))}
+                          {filteredBatchTargets.map((opt) => {
+                            const regItem = existingByCode.get(opt.code);
+                            const regHasContent = hasTranslationItemContent(regItem, extraFields);
+                            const statusSuffix = regItem
+                              ? !regHasContent
+                                ? ' — [خالی]'
+                                : regItem.isApproved === false
+                                ? ' — [تأییدنشده]'
+                                : ' — [ثبت‌شده]'
+                              : '';
+                            return (
+                              <MenuItem key={opt.code} value={opt.code}>
+                                <Checkbox checked={batchTargetLangs.includes(opt.code)} />
+                                <LanguageFlag
+                                  languageCode={opt.code}
+                                  regionCode={opt.regionCode}
+                                  iranFlagSrc={iranFlagSrc}
+                                  width={18}
+                                  height={14}
+                                  style={{ marginInlineEnd: 8 }}
+                                />
+                                <ListItemText
+                                  primary={`${opt.code.toUpperCase()} — ${opt.nativeName}${
+                                    opt.localizedName && opt.localizedName !== opt.nativeName
+                                      ? ` (${opt.localizedName})`
+                                      : ''
+                                  }${statusSuffix}`}
+                                />
+                              </MenuItem>
+                            );
+                          })}
                         </Select>
                       </FormControl>
                     </Grid>
@@ -870,6 +1014,37 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                     </Grid>
                   </Grid>
 
+                  <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          size="small"
+                          checked={allowRetranslate}
+                          onChange={(e) => setAllowRetranslate(e.target.checked)}
+                        />
+                      }
+                      label={mt(
+                        'sb_trans_allow_retranslate',
+                        'شامل زبان‌های ثبت‌شده (بازترجمه با AI)',
+                        'Include existing languages (re-translate)'
+                      )}
+                    />
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          size="small"
+                          checked={batchAutoApprove}
+                          onChange={(e) => setBatchAutoApprove(e.target.checked)}
+                        />
+                      }
+                      label={mt(
+                        'sb_trans_batch_auto_approve',
+                        'تأیید خودکار پس از ترجمه',
+                        'Auto-approve after translation'
+                      )}
+                    />
+                  </Stack>
+
                   <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
                     <Button
                       size="small"
@@ -897,6 +1072,19 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                     >
                       همه زبان‌های ترجمه‌نشده ({untranslatedOptions.filter((o) => o.code !== batchSourceLang).length})
                     </Button>
+                    {unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length > 0 && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="warning"
+                        onClick={() => {
+                          setAllowRetranslate(true);
+                          setBatchTargetLangs(unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang));
+                        }}
+                      >
+                        تأییدنشده / خالی ({unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length})
+                      </Button>
+                    )}
                     <Button size="small" color="inherit" onClick={() => setBatchTargetLangs([])}>
                       پاک کردن انتخاب
                     </Button>
@@ -998,6 +1186,8 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                     {pagedExistingTranslations.map((item) => {
                       const code = normalizeLanguageCode(item.languageCode, '');
                       const langMeta = langMetaMap.get(code);
+                      const hasContent = hasTranslationItemContent(item, extraFields);
+                      const canDelete = allowDeleteApproved || !item.isApproved || !hasContent;
                       return (
                         <ListItemButton
                           key={item.translationID || code}
@@ -1020,6 +1210,12 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                                   height={15}
                                 />
                                 <Chip size="small" label={code.toUpperCase()} color="primary" />
+                                {!hasContent && (
+                                  <Chip size="small" label="خالی / ناقص" color="error" variant="outlined" />
+                                )}
+                                {hasContent && item.isApproved === false && (
+                                  <Chip size="small" label="تأییدنشده" color="warning" variant="outlined" />
+                                )}
                                 {langMeta?.nativeName && (
                                   <Typography variant="caption" color="text.secondary">
                                     {langMeta.nativeName}
@@ -1036,17 +1232,34 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                             secondary={item.description || ''}
                           />
                           {onDeleteTranslation && item.translationID && (
-                            <Tooltip title={t('common_delete')}>
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onDeleteTranslation(item.translationID);
-                                }}
-                              >
-                                <DeleteOutlineRoundedIcon fontSize="small" />
-                              </IconButton>
+                            <Tooltip
+                              title={
+                                canDelete
+                                  ? t('common_delete')
+                                  : mt(
+                                      'sb_trans_delete_locked',
+                                      'ترجمه تأییدشده قابل حذف نیست؛ ابتدا تیک «تأیید شده» را بردارید و ذخیره کنید.',
+                                      'Approved translation cannot be deleted; unapprove and save first.'
+                                    )
+                              }
+                            >
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  disabled={!canDelete}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    if (!canDelete) return;
+                                    await onDeleteTranslation(item.translationID);
+                                    if (code === activeLang && !effectiveShowAll) {
+                                      setSelectedLang(null);
+                                    }
+                                  }}
+                                >
+                                  <DeleteOutlineRoundedIcon fontSize="small" />
+                                </IconButton>
+                              </span>
                             </Tooltip>
                           )}
                         </ListItemButton>
@@ -1163,16 +1376,40 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                   slotProps={field.maxLength ? { htmlInput: { maxLength: field.maxLength } } : undefined}
                 />
               ))}
-              <FormControlLabel
-                control={
-                  <Switch
-                    name="isApproved"
-                    checked={Boolean(formik.values.isApproved)}
-                    onChange={(e) => formik.setFieldValue('isApproved', e.target.checked)}
-                  />
-                }
-                label={t('translations_approved')}
-              />
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      name="isApproved"
+                      checked={Boolean(formik.values.isApproved)}
+                      onChange={(e) => formik.setFieldValue('isApproved', e.target.checked)}
+                    />
+                  }
+                  label={t('translations_approved')}
+                />
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="secondary"
+                  startIcon={<AutoAwesomeRoundedIcon />}
+                  disabled={
+                    singleTranslating ||
+                    batchRunning ||
+                    !formik.values.languageCode ||
+                    availableBatchProfiles.length === 0 ||
+                    batchSourceEntries.filter((s) => s.code !== normalizeLanguageCode(formik.values.languageCode, '')).length === 0
+                  }
+                  onClick={handleSingleAiTranslate}
+                >
+                  {singleTranslating
+                    ? 'در حال ترجمه...'
+                    : mt(
+                        'sb_trans_single_ai',
+                        'ترجمه این زبان با AI / Ollama',
+                        'Translate This Language with AI / Ollama'
+                      )}
+                </Button>
+              </Stack>
             </Stack>
           </Grid>
         </Grid>
