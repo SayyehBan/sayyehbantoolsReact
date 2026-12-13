@@ -117,6 +117,19 @@ function hasTranslationItemContent(
   return extraFields.some((f) => Boolean(String(item?.[f.name] || '').trim()));
 }
 
+function resolveUiApiMessage(
+  rawMsg: unknown,
+  currentUiLang: string,
+  localizedFallback: string
+): string {
+  const text = typeof rawMsg === 'string' ? rawMsg.trim() : '';
+  if (!text) return localizedFallback;
+  if (currentUiLang !== 'fa' && /[\u0600-\u06FF]/.test(text)) {
+    return localizedFallback;
+  }
+  return text;
+}
+
 export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDialogProps> = ({
   open,
   titleLabel,
@@ -414,10 +427,26 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           ...extraPayload,
         });
         if (res?.success === false) {
-          errorMessage(res.message || t('common_error_network'));
+          errorMessage(
+            resolveUiApiMessage(
+              res.message,
+              currentUiLang,
+              t('common_error_network', {
+                defaultValue: mt('sb_trans_save_error', 'خطا در ذخیره ترجمه.', 'Failed to save translation.'),
+              })
+            )
+          );
           return;
         }
-        successMessage(res?.message || t('translations_save_success'));
+        successMessage(
+          resolveUiApiMessage(
+            res?.message,
+            currentUiLang,
+            t('translations_save_success', {
+              defaultValue: mt('sb_trans_save_success', 'ترجمه با موفقیت ذخیره شد.', 'Translation saved successfully.'),
+            })
+          )
+        );
         if (!effectiveShowAll) {
           setSelectedLang(null);
         }
@@ -428,7 +457,15 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           err?.data?.message || err?.message || 'Failed to save translation',
           err
         );
-        errorMessage(err?.data?.message || err?.data || t('common_error_network'));
+        errorMessage(
+          resolveUiApiMessage(
+            err?.data?.message || (typeof err?.data === 'string' ? err.data : undefined),
+            currentUiLang,
+            t('common_error_network', {
+              defaultValue: mt('sb_trans_save_error', 'خطا در ذخیره ترجمه.', 'Failed to save translation.'),
+            })
+          )
+        );
       }
     },
   });
@@ -449,7 +486,10 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
               baseUrl: ollamaInfo.baseUrl,
               modelName: m,
               displayName: `Ollama (${m})`,
-              accountLabel: ollamaInfo.via === 'backend' ? 'آفلاین (سرور)' : 'آفلاین (سیستم)',
+              accountLabel:
+                ollamaInfo.via === 'backend'
+                  ? mt('sb_trans_ollama_via_server', 'آفلاین (سرور)', 'Offline (Server)')
+                  : mt('sb_trans_ollama_via_local', 'آفلاین (سیستم)', 'Offline (Local)'),
             })
           );
         }
@@ -517,16 +557,26 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   const handleBatchTranslate = async () => {
     const srcEntry = batchSourceEntries.find((s) => s.code === batchSourceLang);
     if (!srcEntry) {
-      warningMessage('ابتدا یک زبان ورودی دارای متن انتخاب کنید.');
+      warningMessage(
+        mt('sb_trans_err_select_source', 'ابتدا یک زبان ورودی دارای متن انتخاب کنید.', 'Please select a source language with text first.')
+      );
       return;
     }
     const prof = availableBatchProfiles.find((p) => p.id === selectedProfileId) || availableBatchProfiles[0];
     if (!prof) {
-      warningMessage('هیچ موتور هوش مصنوعی (آنلاین یا آفلاین Ollama) متصل نیست. از دکمه AI مترجم مستقیم یک سرویس را متصل کنید.');
+      warningMessage(
+        mt(
+          'sb_trans_err_no_provider',
+          'هیچ موتور هوش مصنوعی (آنلاین یا آفلاین Ollama) متصل نیست. از دکمه AI مترجم مستقیم یک سرویس را متصل کنید.',
+          'No AI engine (online or offline Ollama) is connected. Connect a provider via the Direct AI Translator button.'
+        )
+      );
       return;
     }
     if (batchTargetLangs.length === 0) {
-      warningMessage('حداقل یک زبان خروجی انتخاب کنید.');
+      warningMessage(
+        mt('sb_trans_err_select_targets', 'حداقل یک زبان خروجی انتخاب کنید.', 'Please select at least one target language.')
+      );
       return;
     }
 
@@ -539,7 +589,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       }
     }
     if (inputItems.length === 0) {
-      warningMessage('متن زبان مبدأ انتخاب‌شده خالی است.');
+      warningMessage(
+        mt('sb_trans_err_empty_source', 'متن زبان مبدأ انتخاب‌شده خالی است.', 'The selected source language text is empty.')
+      );
       return;
     }
 
@@ -587,12 +639,16 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           extraPayload[f.name] = val || null;
         }
         if (requireTitle && !titleText) {
-          saveWarnings.push(`[${tgtLang}]: عنوان ترجمه از هوش مصنوعی دریافت نشد و ذخیره نشد.`);
+          saveWarnings.push(
+            `[${tgtLang}]: ${mt('sb_trans_warn_missing_title', 'عنوان ترجمه از هوش مصنوعی دریافت نشد و ذخیره نشد.', 'AI did not return a title; entry was skipped.')}`
+          );
           setBatchProgress(85 + Math.round(((i + 1) / Math.max(1, langEntries.length)) * 15));
           continue;
         }
         if (!titleText && !descText && !hasAnyExtraText) {
-          saveWarnings.push(`[${tgtLang}]: متن ترجمه‌ای از هوش مصنوعی دریافت نشد.`);
+          saveWarnings.push(
+            `[${tgtLang}]: ${mt('sb_trans_warn_empty_ai', 'متن ترجمه‌ای از هوش مصنوعی دریافت نشد.', 'No translated text was returned by AI.')}`
+          );
           setBatchProgress(85 + Math.round(((i + 1) / Math.max(1, langEntries.length)) * 15));
           continue;
         }
@@ -605,26 +661,49 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
             ...extraPayload,
           });
           if (res?.success === false) {
-            saveWarnings.push(`[${tgtLang}]: ${res.message || 'ذخیره ناموفق'}`);
+            saveWarnings.push(
+              `[${tgtLang}]: ${resolveUiApiMessage(res.message, currentUiLang, mt('sb_trans_save_failed', 'ذخیره ناموفق', 'Save failed'))}`
+            );
           } else {
             savedCount++;
             savedLangs.add(tgtLang);
           }
         } catch (err: any) {
-          saveWarnings.push(`[${tgtLang}]: ${err?.data?.message || err?.message || 'خطا در ذخیره'}`);
+          saveWarnings.push(
+            `[${tgtLang}]: ${resolveUiApiMessage(err?.data?.message || err?.message, currentUiLang, mt('sb_trans_save_error_short', 'خطا در ذخیره', 'Save error'))}`
+          );
         }
         setBatchProgress(85 + Math.round(((i + 1) / Math.max(1, langEntries.length)) * 15));
       }
 
       setBatchWarnings(saveWarnings);
       if (savedCount > 0) {
-        successMessage(`ترجمه و ذخیره برای ${savedCount} زبان با موفقیت انجام شد.`);
+        successMessage(
+          mt(
+            'sb_trans_batch_saved_ok',
+            `ترجمه و ذخیره برای ${savedCount} زبان با موفقیت انجام شد.`,
+            `Translated and saved ${savedCount} language(s) successfully.`,
+            { count: savedCount }
+          )
+        );
         setBatchTargetLangs((prev) => prev.filter((c) => !savedLangs.has(c)));
       } else {
-        warningMessage('هیچ ترجمه‌ای ذخیره نشد. جزئیات هشدارها را بررسی کنید.');
+        warningMessage(
+          mt(
+            'sb_trans_batch_none_saved',
+            'هیچ ترجمه‌ای ذخیره نشد. جزئیات هشدارها را بررسی کنید.',
+            'No translations were saved. Check the warning details.'
+          )
+        );
       }
     } catch (err: any) {
-      errorMessage(err?.message || 'خطا در ترجمه هوشمند دسته‌ای.');
+      errorMessage(
+        resolveUiApiMessage(
+          err?.message,
+          currentUiLang,
+          mt('sb_trans_batch_error', 'خطا در ترجمه هوشمند دسته‌ای.', 'Batch AI translation failed.')
+        )
+      );
     } finally {
       setBatchRunning(false);
     }
@@ -633,19 +712,33 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   const handleSingleAiTranslate = async () => {
     const targetCode = normalizeLanguageCode(formik.values.languageCode, '');
     if (!targetCode) {
-      warningMessage('ابتدا یک زبان مقصد انتخاب کنید.');
+      warningMessage(
+        mt('sb_trans_err_select_target', 'ابتدا یک زبان مقصد انتخاب کنید.', 'Please select a target language first.')
+      );
       return;
     }
     const srcEntry =
       batchSourceEntries.find((s) => s.code === batchSourceLang && s.code !== targetCode) ||
       batchSourceEntries.find((s) => s.code !== targetCode);
     if (!srcEntry) {
-      warningMessage('برای ترجمه هوشمند، حداقل یک زبان دیگر باید دارای متن مبدأ باشد.');
+      warningMessage(
+        mt(
+          'sb_trans_err_need_other_source',
+          'برای ترجمه هوشمند، حداقل یک زبان دیگر باید دارای متن مبدأ باشد.',
+          'At least one other language must have source text for AI translation.'
+        )
+      );
       return;
     }
     const prof = availableBatchProfiles.find((p) => p.id === selectedProfileId) || availableBatchProfiles[0];
     if (!prof) {
-      warningMessage('هیچ موتور هوش مصنوعی (آنلاین یا آفلاین Ollama) متصل نیست.');
+      warningMessage(
+        mt(
+          'sb_trans_err_no_provider_short',
+          'هیچ موتور هوش مصنوعی (آنلاین یا آفلاین Ollama) متصل نیست.',
+          'No AI engine (online or offline Ollama) is connected.'
+        )
+      );
       return;
     }
 
@@ -658,7 +751,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       }
     }
     if (inputItems.length === 0) {
-      warningMessage('متن زبان مبدأ خالی است.');
+      warningMessage(
+        mt('sb_trans_err_empty_source', 'متن زبان مبدأ خالی است.', 'The source language text is empty.')
+      );
       return;
     }
 
@@ -686,7 +781,18 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       }
 
       if (Object.keys(translatedFields).length === 0) {
-        warningMessage(out.warnings[0] || `ترجمه‌ای برای زبان '${targetCode}' از هوش مصنوعی دریافت نشد.`);
+        warningMessage(
+          resolveUiApiMessage(
+            out.warnings[0],
+            currentUiLang,
+            mt(
+              'sb_trans_single_none',
+              `ترجمه‌ای برای زبان '${targetCode}' از هوش مصنوعی دریافت نشد.`,
+              `No AI translation returned for language '${targetCode}'.`,
+              { lang: targetCode }
+            )
+          )
+        );
         return;
       }
 
@@ -697,9 +803,22 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           formik.setFieldValue(f.name, translatedFields[f.name]);
         }
       }
-      successMessage(`ترجمه ${targetCode.toUpperCase()} آماده شد. پس از بررسی دکمه ذخیره را بزنید.`);
+      successMessage(
+        mt(
+          'sb_trans_single_ready',
+          `ترجمه ${targetCode.toUpperCase()} آماده شد. پس از بررسی دکمه ذخیره را بزنید.`,
+          `${targetCode.toUpperCase()} translation is ready. Review and click Save.`,
+          { lang: targetCode.toUpperCase() }
+        )
+      );
     } catch (err: any) {
-      errorMessage(err?.message || 'خطا در ترجمه هوشمند.');
+      errorMessage(
+        resolveUiApiMessage(
+          err?.message,
+          currentUiLang,
+          mt('sb_trans_single_error', 'خطا در ترجمه هوشمند.', 'AI translation failed.')
+        )
+      );
     } finally {
       setSingleTranslating(false);
     }
@@ -786,7 +905,11 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
 
               {batchSourceEntries.length === 0 ? (
                 <Alert severity="info">
-                  ابتدا حداقل یک زبان (مثلاً فارسی یا انگلیسی) را با عنوان ثبت یا وارد کنید تا به عنوان زبان ورودی (مبدأ) به بقیه زبان‌ها ترجمه شود.
+                  {mt(
+                    'sb_trans_batch_need_source_info',
+                    'ابتدا حداقل یک زبان (مثلاً فارسی یا انگلیسی) را با عنوان ثبت یا وارد کنید تا به عنوان زبان ورودی (مبدأ) به بقیه زبان‌ها ترجمه شود.',
+                    'First register or enter at least one language (e.g., Persian or English) with a title to use as the source language.'
+                  )}
                 </Alert>
               ) : (
                 <>
@@ -844,7 +967,11 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                         >
                           {availableBatchProfiles.length === 0 ? (
                             <MenuItem value="" disabled>
-                              اکانتی متصل نشده (از دکمه AI مترجم مستقیم متصل کنید)
+                              {mt(
+                                'sb_trans_no_account',
+                                'اکانتی متصل نشده (از دکمه AI مترجم مستقیم متصل کنید)',
+                                'No account connected (connect via Direct AI Translator)'
+                              )}
                             </MenuItem>
                           ) : (
                             availableBatchProfiles.map((p) => (
@@ -939,10 +1066,10 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                             const regHasContent = hasTranslationItemContent(regItem, extraFields);
                             const statusSuffix = regItem
                               ? !regHasContent
-                                ? ' — [خالی]'
+                                ? ` — [${mt('sb_trans_status_empty_short', 'خالی', 'Empty')}]`
                                 : regItem.isApproved === false
-                                ? ' — [تأییدنشده]'
-                                : ' — [ثبت‌شده]'
+                                ? ` — [${mt('sb_trans_status_unapproved_short', 'تأییدنشده', 'Unapproved')}]`
+                                : ` — [${mt('sb_trans_status_saved_short', 'ثبت‌شده', 'Saved')}]`
                               : '';
                             return (
                               <MenuItem key={opt.code} value={opt.code}>
@@ -994,7 +1121,11 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                           variant="outlined"
                           color="info"
                           clickable
-                          label="حالت معادل‌نویسی نام‌های خاص (بدون ترجمه اسم)"
+                          label={mt(
+                            'sb_trans_proper_noun_chip',
+                            'حالت معادل‌نویسی نام‌های خاص (بدون ترجمه اسم)',
+                            'Proper noun transliteration mode (no semantic translation)'
+                          )}
                           onClick={() =>
                             setBatchCustomPrompt(
                               'Proper names / nouns rule: DO NOT translate the semantic meaning of personal, historical, or proper names. Only write their phonetic transliteration in the target language script (for example, write "Kouroush" instead of "Cyrus").'
@@ -1006,7 +1137,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                             size="small"
                             variant="outlined"
                             clickable
-                            label="پاک کردن پرامت"
+                            label={mt('sb_trans_clear_prompt', 'پاک کردن پرامت', 'Clear Prompt')}
                             onClick={() => setBatchCustomPrompt('')}
                           />
                         )}
@@ -1057,7 +1188,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                         )
                       }
                     >
-                      ۱۰ زبان پرتکرار ترجمه‌نشده
+                      {mt('sb_trans_top10_untranslated', '۱۰ زبان پرتکرار ترجمه‌نشده', 'Top 10 Untranslated')}
                     </Button>
                     <Button
                       size="small"
@@ -1070,7 +1201,12 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                         )
                       }
                     >
-                      همه زبان‌های ترجمه‌نشده ({untranslatedOptions.filter((o) => o.code !== batchSourceLang).length})
+                      {mt(
+                        'sb_trans_all_untranslated',
+                        `همه زبان‌های ترجمه‌نشده (${untranslatedOptions.filter((o) => o.code !== batchSourceLang).length})`,
+                        `All Untranslated (${untranslatedOptions.filter((o) => o.code !== batchSourceLang).length})`,
+                        { count: untranslatedOptions.filter((o) => o.code !== batchSourceLang).length }
+                      )}
                     </Button>
                     {unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length > 0 && (
                       <Button
@@ -1082,11 +1218,16 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                           setBatchTargetLangs(unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang));
                         }}
                       >
-                        تأییدنشده / خالی ({unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length})
+                        {mt(
+                          'sb_trans_unapproved_or_empty_btn',
+                          `تأییدنشده / خالی (${unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length})`,
+                          `Unapproved / Empty (${unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length})`,
+                          { count: unapprovedOrEmptyCodes.filter((c) => c !== batchSourceLang).length }
+                        )}
                       </Button>
                     )}
                     <Button size="small" color="inherit" onClick={() => setBatchTargetLangs([])}>
-                      پاک کردن انتخاب
+                      {mt('sb_trans_clear_selection', 'پاک کردن انتخاب', 'Clear Selection')}
                     </Button>
                     <Box sx={{ flexGrow: 1 }} />
                     <Button
@@ -1098,7 +1239,12 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                       onClick={handleBatchTranslate}
                     >
                       {batchRunning
-                        ? `در حال ترجمه و ذخیره (${batchProgress}%)...`
+                        ? mt(
+                            'sb_trans_batch_running',
+                            `در حال ترجمه و ذخیره (${batchProgress}%)...`,
+                            `Translating & Saving (${batchProgress}%)...`,
+                            { progress: batchProgress }
+                          )
                         : mt(
                             'sb_trans_batch_run',
                             'ترجمه و ذخیره برای زبان‌های انتخاب‌شده',
@@ -1211,10 +1357,20 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                                 />
                                 <Chip size="small" label={code.toUpperCase()} color="primary" />
                                 {!hasContent && (
-                                  <Chip size="small" label="خالی / ناقص" color="error" variant="outlined" />
+                                  <Chip
+                                    size="small"
+                                    label={mt('sb_trans_badge_empty', 'خالی / ناقص', 'Empty / Incomplete')}
+                                    color="error"
+                                    variant="outlined"
+                                  />
                                 )}
                                 {hasContent && item.isApproved === false && (
-                                  <Chip size="small" label="تأییدنشده" color="warning" variant="outlined" />
+                                  <Chip
+                                    size="small"
+                                    label={mt('sb_trans_badge_unapproved', 'تأییدنشده', 'Unapproved')}
+                                    color="warning"
+                                    variant="outlined"
+                                  />
                                 )}
                                 {langMeta?.nativeName && (
                                   <Typography variant="caption" color="text.secondary">
@@ -1402,7 +1558,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                   onClick={handleSingleAiTranslate}
                 >
                   {singleTranslating
-                    ? 'در حال ترجمه...'
+                    ? mt('sb_trans_single_translating', 'در حال ترجمه...', 'Translating...')
                     : mt(
                         'sb_trans_single_ai',
                         'ترجمه این زبان با AI / Ollama',
