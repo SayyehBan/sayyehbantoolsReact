@@ -1,20 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Box,
   Button,
+  Checkbox,
   Chip,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
+  FormControl,
   FormControlLabel,
   Grid,
   IconButton,
+  InputLabel,
   LinearProgress,
   List,
   ListItemButton,
   ListItemText,
+  MenuItem,
+  OutlinedInput,
+  Paper,
+  Select,
   Stack,
   Switch,
   TextField,
@@ -22,11 +31,27 @@ import {
   Typography,
 } from '@mui/material';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
 import { useFormik } from 'formik';
 import { useTranslation } from 'react-i18next';
-import { buildTranslationLanguageOptions } from '../languages/translationLanguageOptions';
+import {
+  AI_PROVIDER_PRESETS,
+  AiAgentProfile,
+  OllamaDetectionResult,
+  createAiProfile,
+  detectLocalOllama,
+  loadAiProfiles,
+  translateItemsDirect,
+} from '../ai/aiTranslationClient';
+import {
+  buildTranslationLanguageOptions,
+  normalizeLanguageSearchText,
+} from '../languages/translationLanguageOptions';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
-import { errorMessage, successMessage } from '../utilities/messages';
+import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
 import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
@@ -69,7 +94,13 @@ export interface SharedEntityTranslationsDialogProps {
   onSaveTranslation: (payload: Record<string, any>) => Promise<any>;
   onDeleteTranslation?: (translationId: number | string) => Promise<void> | void;
   onClose: () => void;
+  /** Optional API Gateway URL for backend Ollama fallback in batch auto-translation */
+  gatewayUrl?: string;
+  languagePrefix?: string;
+  token?: string | null;
 }
+
+const TOP_BATCH_LANGS = ['fa', 'en', 'ar', 'tr', 'de', 'fr', 'es', 'ru', 'zh', 'ja'];
 
 export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDialogProps> = ({
   open,
@@ -81,7 +112,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   translations = [],
   isFetching = false,
   saving = false,
-  requireTitle = false,
+  requireTitle = true,
   extraFields = [],
   showAllLanguages,
   defaultShowAllLanguages = false,
@@ -90,6 +121,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   onSaveTranslation,
   onDeleteTranslation,
   onClose,
+  gatewayUrl,
+  languagePrefix,
+  token,
 }) => {
   const { t, i18n } = useTranslation();
   const currentUiLang = normalizeLanguageCode(i18n.language);
@@ -98,16 +132,49 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   const isControlledShowAll = typeof showAllLanguages === 'boolean';
   const [internalShowAll, setInternalShowAll] = useState<boolean>(defaultShowAllLanguages);
 
+  // Batch AI / Ollama translation state
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [savedProfiles, setSavedProfiles] = useState<AiAgentProfile[]>(() => loadAiProfiles());
+  const [ollamaInfo, setOllamaInfo] = useState<OllamaDetectionResult | null>(null);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
+  const [batchSourceLang, setBatchSourceLang] = useState<string>('');
+  const [batchTargetLangs, setBatchTargetLangs] = useState<string[]>([]);
+  const [batchLangSearch, setBatchLangSearch] = useState('');
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState(0);
+  const [batchWarnings, setBatchWarnings] = useState<string[]>([]);
+
   const effectiveShowAll = isControlledShowAll ? Boolean(showAllLanguages) : internalShowAll;
 
   useEffect(() => {
     if (!open) {
       setSelectedLang(null);
+      setBatchOpen(false);
+      setBatchTargetLangs([]);
+      setBatchWarnings([]);
+      setBatchProgress(0);
       if (!isControlledShowAll) {
         setInternalShowAll(defaultShowAllLanguages);
       }
+      return;
     }
-  }, [open, isControlledShowAll, defaultShowAllLanguages]);
+
+    const loaded = loadAiProfiles();
+    setSavedProfiles(loaded);
+    const defaultProf = loaded.find((p) => p.isDefault) || loaded[0];
+    if (defaultProf) setSelectedProfileId(defaultProf.id);
+
+    const resolvedGw =
+      gatewayUrl ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('sb_gateway_base_url') || '' : '');
+
+    detectLocalOllama({ gatewayUrl: resolvedGw, languagePrefix, token }).then((info) => {
+      setOllamaInfo(info);
+      if (info.available && info.models.length > 0) {
+        setSelectedProfileId((cur) => cur || `ollama_auto_${info.models[0]}`);
+      }
+    });
+  }, [open, isControlledShowAll, defaultShowAllLanguages, gatewayUrl, languagePrefix, token]);
 
   const translatedCodes = useMemo(
     () =>
@@ -123,15 +190,16 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
 
   const translatedSet = useMemo(() => new Set(translatedCodes), [translatedCodes]);
 
-  const { untranslatedCount } = useMemo(
+  const { options: untranslatedOptions, untranslatedCount } = useMemo(
     () =>
       buildTranslationLanguageOptions({
         languages,
         localizedLanguages,
+        extraLocalizedLanguages,
         translatedLanguageCodes: translatedCodes,
         showAllLanguages: false,
       }),
-    [languages, localizedLanguages, translatedCodes]
+    [languages, localizedLanguages, extraLocalizedLanguages, translatedCodes]
   );
 
   const activeLang = useMemo(() => {
@@ -165,6 +233,64 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       description: existing?.description || '',
       isApproved: existing?.isApproved ?? true,
       ...extraInitials,
+    },
+    validate: (values) => {
+      const errors: Record<string, string> = {};
+      const lang = String(values.languageCode ?? '').trim();
+      const title = String(values.title ?? '').trim();
+      const desc = String(values.description ?? '').trim();
+
+      if (!lang) {
+        errors.languageCode = t('validation_required', {
+          defaultValue: mt('sb_validation_required', 'تکمیل این فیلد الزامی است.', 'This field is required.'),
+        });
+      } else if (!/^[a-zA-Z]{2}$/.test(lang)) {
+        errors.languageCode = t('validation_language_code', {
+          defaultValue: mt(
+            'sb_validation_language_code',
+            'کد زبان باید دقیقاً ۲ حرف انگلیسی باشد.',
+            'Language code must be exactly 2 letters.'
+          ),
+        });
+      }
+
+      if (requireTitle && !title) {
+        errors.title = t('validation_required', {
+          defaultValue: mt('sb_validation_required', 'تکمیل این فیلد الزامی است.', 'This field is required.'),
+        });
+      } else if (title.length > 200) {
+        errors.title = t('validation_max_length', {
+          max: 200,
+          defaultValue: mt('sb_validation_max_length', 'حداکثر طول مجاز ۲۰۰ کاراکتر است.', 'Maximum allowed length is 200 characters.'),
+        });
+      }
+
+      if (desc.length > 500) {
+        errors.description = t('validation_max_length', {
+          max: 500,
+          defaultValue: mt('sb_validation_max_length', 'حداکثر طول مجاز ۵۰۰ کاراکتر است.', 'Maximum allowed length is 500 characters.'),
+        });
+      }
+
+      let hasAnyExtra = false;
+      for (const f of extraFields) {
+        const val = String(values[f.name] ?? '').trim();
+        if (val) hasAnyExtra = true;
+        if (f.maxLength && val.length > f.maxLength) {
+          errors[f.name] = t('validation_max_length', {
+            max: f.maxLength,
+            defaultValue: `Maximum length is ${f.maxLength}.`,
+          });
+        }
+      }
+
+      if (!requireTitle && !title && !desc && !hasAnyExtra) {
+        errors.title = t('validation_required', {
+          defaultValue: mt('sb_validation_required', 'تکمیل این فیلد الزامی است.', 'This field is required.'),
+        });
+      }
+
+      return errors;
     },
     onSubmit: async (values) => {
       const normalizedLang = normalizeLanguageCode(values.languageCode, '');
@@ -203,6 +329,184 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
     },
   });
 
+  // Available AI engines (saved browser profiles + discovered offline Ollama models)
+  const availableBatchProfiles = useMemo<AiAgentProfile[]>(() => {
+    const list: AiAgentProfile[] = [...savedProfiles];
+    if (ollamaInfo?.available) {
+      const models = ollamaInfo.models.length > 0 ? ollamaInfo.models : [AI_PROVIDER_PRESETS.ollama.defaultModel];
+      for (const m of models) {
+        const exists = list.some(
+          (p) => p.providerType === 'ollama' && p.modelName.toLowerCase() === m.toLowerCase()
+        );
+        if (!exists) {
+          list.push(
+            createAiProfile('ollama', {
+              id: `ollama_auto_${m}`,
+              baseUrl: ollamaInfo.baseUrl,
+              modelName: m,
+              displayName: `Ollama (${m})`,
+              accountLabel: ollamaInfo.via === 'backend' ? 'آفلاین (سرور)' : 'آفلاین (سیستم)',
+            })
+          );
+        }
+      }
+    }
+    return list;
+  }, [savedProfiles, ollamaInfo]);
+
+  // Source translation entries available for batch auto-translation
+  const batchSourceEntries = useMemo(() => {
+    const map = new Map<string, { code: string; title: string; description: string; extra: Record<string, string> }>();
+    for (const item of translations || []) {
+      const code = normalizeLanguageCode(item?.languageCode, '');
+      if (!code) continue;
+      const hasText =
+        Boolean(String(item?.title || '').trim()) ||
+        Boolean(String(item?.description || '').trim()) ||
+        extraFields.some((f) => Boolean(String(item?.[f.name] || '').trim()));
+      if (!hasText) continue;
+      const extra: Record<string, string> = {};
+      for (const f of extraFields) {
+        extra[f.name] = String(item?.[f.name] || '').trim();
+      }
+      map.set(code, {
+        code,
+        title: String(item?.title || '').trim(),
+        description: String(item?.description || '').trim(),
+        extra,
+      });
+    }
+    const formLang = normalizeLanguageCode(formik.values.languageCode, '');
+    const formTitle = String(formik.values.title || '').trim();
+    const formDesc = String(formik.values.description || '').trim();
+    if (formLang && (formTitle || formDesc)) {
+      const extra: Record<string, string> = {};
+      for (const f of extraFields) {
+        extra[f.name] = String(formik.values[f.name] || '').trim();
+      }
+      if (!map.has(formLang)) {
+        map.set(formLang, { code: formLang, title: formTitle, description: formDesc, extra });
+      }
+    }
+    return Array.from(map.values());
+  }, [translations, extraFields, formik.values]);
+
+  useEffect(() => {
+    if (!batchSourceLang || !batchSourceEntries.some((s) => s.code === batchSourceLang)) {
+      const preferred =
+        batchSourceEntries.find((s) => s.code === currentUiLang) ||
+        batchSourceEntries.find((s) => s.code === 'fa') ||
+        batchSourceEntries.find((s) => s.code === 'en') ||
+        batchSourceEntries[0];
+      setBatchSourceLang(preferred?.code || '');
+    }
+  }, [batchSourceEntries, batchSourceLang, currentUiLang]);
+
+  const filteredBatchTargets = useMemo(() => {
+    const q = normalizeLanguageSearchText(batchLangSearch);
+    const base = untranslatedOptions.filter((opt) => opt.code !== batchSourceLang);
+    if (!q) return base;
+    return base.filter((opt) => normalizeLanguageSearchText(opt.searchText).includes(q));
+  }, [untranslatedOptions, batchLangSearch, batchSourceLang]);
+
+  const handleBatchTranslate = async () => {
+    const srcEntry = batchSourceEntries.find((s) => s.code === batchSourceLang);
+    if (!srcEntry) {
+      warningMessage('ابتدا یک زبان ورودی دارای متن انتخاب کنید.');
+      return;
+    }
+    const prof = availableBatchProfiles.find((p) => p.id === selectedProfileId) || availableBatchProfiles[0];
+    if (!prof) {
+      warningMessage('هیچ موتور هوش مصنوعی (آنلاین یا آفلاین Ollama) متصل نیست. از دکمه AI مترجم مستقیم یک سرویس را متصل کنید.');
+      return;
+    }
+    if (batchTargetLangs.length === 0) {
+      warningMessage('حداقل یک زبان خروجی ترجمه‌نشده انتخاب کنید.');
+      return;
+    }
+
+    const inputItems: Array<{ key: string; text: string }> = [];
+    if (srcEntry.title) inputItems.push({ key: 'title', text: srcEntry.title });
+    if (srcEntry.description) inputItems.push({ key: 'description', text: srcEntry.description });
+    for (const f of extraFields) {
+      if (srcEntry.extra[f.name]) {
+        inputItems.push({ key: f.name, text: srcEntry.extra[f.name] });
+      }
+    }
+    if (inputItems.length === 0) {
+      warningMessage('متن زبان مبدأ انتخاب‌شده خالی است.');
+      return;
+    }
+
+    const resolvedGw =
+      gatewayUrl ||
+      (typeof window !== 'undefined' ? window.localStorage.getItem('sb_gateway_base_url') || '' : '');
+
+    setBatchRunning(true);
+    setBatchProgress(5);
+    setBatchWarnings([]);
+
+    try {
+      const out = await translateItemsDirect(prof, {
+        sourceLanguage: srcEntry.code,
+        targetLanguages: batchTargetLangs,
+        items: inputItems,
+        gatewayUrl: resolvedGw,
+        languagePrefix,
+        token,
+        onProgress: ({ completedSteps, totalSteps }) => {
+          setBatchProgress(Math.round((completedSteps / Math.max(1, totalSteps)) * 85));
+        },
+      });
+
+      const byLang = new Map<string, Record<string, string>>();
+      for (const entry of out.entries) {
+        if (!byLang.has(entry.languageCode)) byLang.set(entry.languageCode, {});
+        byLang.get(entry.languageCode)![entry.key] = entry.translatedText;
+      }
+
+      let savedCount = 0;
+      const saveWarnings = [...out.warnings];
+      const langEntries = Array.from(byLang.entries());
+      for (let i = 0; i < langEntries.length; i++) {
+        const [tgtLang, fields] = langEntries[i];
+        const extraPayload: Record<string, any> = {};
+        for (const f of extraFields) {
+          extraPayload[f.name] = String(fields[f.name] ?? '').trim() || null;
+        }
+        try {
+          const res = await onSaveTranslation({
+            languageCode: tgtLang,
+            title: String(fields.title ?? '').trim() || null,
+            description: String(fields.description ?? '').trim() || null,
+            isApproved: Boolean(formik.values.isApproved),
+            ...extraPayload,
+          });
+          if (res?.success === false) {
+            saveWarnings.push(`[${tgtLang}]: ${res.message || 'ذخیره ناموفق'}`);
+          } else {
+            savedCount++;
+          }
+        } catch (err: any) {
+          saveWarnings.push(`[${tgtLang}]: ${err?.data?.message || err?.message || 'خطا در ذخیره'}`);
+        }
+        setBatchProgress(85 + Math.round(((i + 1) / Math.max(1, langEntries.length)) * 15));
+      }
+
+      setBatchWarnings(saveWarnings);
+      if (savedCount > 0) {
+        successMessage(`ترجمه و ذخیره برای ${savedCount} زبان با موفقیت انجام شد.`);
+        setBatchTargetLangs((prev) => prev.filter((c) => !byLang.has(c)));
+      } else {
+        warningMessage('هیچ ترجمه‌ای ذخیره نشد. جزئیات هشدارها را بررسی کنید.');
+      }
+    } catch (err: any) {
+      errorMessage(err?.message || 'خطا در ترجمه هوشمند دسته‌ای.');
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+
   const handleShowAllChange = (next: boolean) => {
     if (!isControlledShowAll) {
       setInternalShowAll(next);
@@ -226,10 +530,302 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
       <DialogTitle>
-        {t('translations_title')} — {titleLabel}
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+          <span>
+            {t('translations_title')} — {titleLabel}
+          </span>
+          {!allLanguagesTranslated && (
+            <Button
+              size="small"
+              variant={batchOpen ? 'contained' : 'outlined'}
+              color="secondary"
+              startIcon={<AutoAwesomeRoundedIcon />}
+              endIcon={batchOpen ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+              onClick={() => setBatchOpen((v) => !v)}
+            >
+              {mt(
+                'sb_trans_batch_title',
+                'ترجمه هوشمند دسته‌ای (AI / Ollama)',
+                'Batch Auto-Translate (AI / Ollama)'
+              )}
+            </Button>
+          )}
+        </Stack>
       </DialogTitle>
       <DialogContent dividers>
         {isFetching && <LinearProgress sx={{ mb: 2 }} />}
+
+        {/* پنل ترجمه هوشمند دسته‌ای زبان‌های ترجمه‌نشده (آنلاین یا آفلاین Ollama) */}
+        <Collapse in={batchOpen && !allLanguagesTranslated}>
+          <Paper
+            variant="outlined"
+            sx={{ p: 2, mb: 2.5, borderRadius: 2, borderColor: 'secondary.main' }}
+          >
+            <Stack spacing={1.75}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <AutoAwesomeRoundedIcon color="secondary" fontSize="small" />
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {mt(
+                      'sb_trans_batch_title',
+                      'ترجمه هوشمند دسته‌ای زبان‌های ترجمه‌نشده (AI / Ollama)',
+                      'Batch Auto-Translate Untranslated Languages (AI / Ollama)'
+                    )}
+                  </Typography>
+                </Stack>
+                {ollamaInfo?.available && (
+                  <Chip
+                    size="small"
+                    color="success"
+                    variant="outlined"
+                    label={mt(
+                      'sb_trans_ollama_online',
+                      `Ollama آفلاین آماده است (${ollamaInfo.models.length} مدل)`,
+                      `Offline Ollama Ready (${ollamaInfo.models.length} models)`,
+                      { count: ollamaInfo.models.length }
+                    )}
+                  />
+                )}
+              </Stack>
+
+              {batchSourceEntries.length === 0 ? (
+                <Alert severity="info">
+                  ابتدا حداقل یک زبان (مثلاً فارسی یا انگلیسی) را با عنوان ثبت یا وارد کنید تا به عنوان زبان ورودی (مبدأ) به بقیه زبان‌ها ترجمه شود.
+                </Alert>
+              ) : (
+                <>
+                  <Grid container spacing={1.5}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>
+                          {mt('sb_trans_batch_source', 'زبان ورودی (مبدأ)', 'Source Language')}
+                        </InputLabel>
+                        <Select
+                          label={mt('sb_trans_batch_source', 'زبان ورودی (مبدأ)', 'Source Language')}
+                          value={batchSourceLang}
+                          onChange={(e) => {
+                            const nextSrc = String(e.target.value);
+                            setBatchSourceLang(nextSrc);
+                            setBatchTargetLangs((prev) => prev.filter((c) => c !== nextSrc));
+                          }}
+                        >
+                          {batchSourceEntries.map((entry) => (
+                            <MenuItem key={entry.code} value={entry.code}>
+                              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                                <LanguageFlag
+                                  languageCode={entry.code}
+                                  iranFlagSrc={iranFlagSrc}
+                                  width={18}
+                                  height={14}
+                                />
+                                <span>
+                                  {entry.code.toUpperCase()} — {entry.title || entry.description}
+                                </span>
+                              </Stack>
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Grid>
+
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>
+                          {mt(
+                            'sb_trans_batch_provider',
+                            'موتور هوش مصنوعی (آنلاین / آفلاین Ollama)',
+                            'AI Provider (Online / Offline Ollama)'
+                          )}
+                        </InputLabel>
+                        <Select
+                          label={mt(
+                            'sb_trans_batch_provider',
+                            'موتور هوش مصنوعی (آنلاین / آفلاین Ollama)',
+                            'AI Provider (Online / Offline Ollama)'
+                          )}
+                          value={selectedProfileId}
+                          onChange={(e) => setSelectedProfileId(String(e.target.value))}
+                        >
+                          {availableBatchProfiles.length === 0 ? (
+                            <MenuItem value="" disabled>
+                              اکانتی متصل نشده (از دکمه AI مترجم مستقیم متصل کنید)
+                            </MenuItem>
+                          ) : (
+                            availableBatchProfiles.map((p) => (
+                              <MenuItem key={p.id} value={p.id}>
+                                {AI_PROVIDER_PRESETS[p.providerType]?.shortLabel || p.providerType} — {p.modelName}
+                                {p.accountLabel ? ` (${p.accountLabel})` : ''}
+                              </MenuItem>
+                            ))
+                          )}
+                        </Select>
+                      </FormControl>
+                    </Grid>
+
+                    <Grid size={{ xs: 12 }}>
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>
+                          {mt(
+                            'sb_trans_batch_targets',
+                            'زبان‌های خروجی ترجمه‌نشده',
+                            'Untranslated Target Languages'
+                          )}
+                        </InputLabel>
+                        <Select
+                          multiple
+                          input={
+                            <OutlinedInput
+                              label={mt(
+                                'sb_trans_batch_targets',
+                                'زبان‌های خروجی ترجمه‌نشده',
+                                'Untranslated Target Languages'
+                              )}
+                            />
+                          }
+                          value={batchTargetLangs}
+                          onChange={(e) =>
+                            setBatchTargetLangs(
+                              typeof e.target.value === 'string'
+                                ? e.target.value.split(',')
+                                : e.target.value
+                            )
+                          }
+                          MenuProps={{ slotProps: { paper: { sx: { maxHeight: 320 } } } }}
+                          renderValue={(selected) => (
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                              {selected.slice(0, 10).map((code) => (
+                                <Chip
+                                  key={code}
+                                  size="small"
+                                  icon={
+                                    <LanguageFlag
+                                      languageCode={code}
+                                      iranFlagSrc={iranFlagSrc}
+                                      width={16}
+                                      height={12}
+                                    />
+                                  }
+                                  label={code.toUpperCase()}
+                                />
+                              ))}
+                              {selected.length > 10 && (
+                                <Chip size="small" color="primary" label={`+${selected.length - 10}`} />
+                              )}
+                            </Box>
+                          )}
+                        >
+                          <Box
+                            sx={{
+                              px: 2,
+                              py: 1,
+                              position: 'sticky',
+                              top: 0,
+                              bgcolor: 'background.paper',
+                              zIndex: 1,
+                            }}
+                          >
+                            <TextField
+                              size="small"
+                              fullWidth
+                              placeholder={mt(
+                                'sb_trans_search_placeholder',
+                                'جستجوی کد یا نام زبان...',
+                                'Search language code or name...'
+                              )}
+                              value={batchLangSearch}
+                              onClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              onChange={(e) => setBatchLangSearch(e.target.value)}
+                            />
+                          </Box>
+                          {filteredBatchTargets.map((opt) => (
+                            <MenuItem key={opt.code} value={opt.code}>
+                              <Checkbox checked={batchTargetLangs.includes(opt.code)} />
+                              <LanguageFlag
+                                languageCode={opt.code}
+                                regionCode={opt.regionCode}
+                                iranFlagSrc={iranFlagSrc}
+                                width={18}
+                                height={14}
+                                style={{ marginInlineEnd: 8 }}
+                              />
+                              <ListItemText
+                                primary={`${opt.code.toUpperCase()} — ${opt.nativeName}${
+                                  opt.localizedName && opt.localizedName !== opt.nativeName
+                                    ? ` (${opt.localizedName})`
+                                    : ''
+                                }`}
+                              />
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    </Grid>
+                  </Grid>
+
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() =>
+                        setBatchTargetLangs(
+                          untranslatedOptions
+                            .filter((o) => TOP_BATCH_LANGS.includes(o.code) && o.code !== batchSourceLang)
+                            .map((o) => o.code)
+                        )
+                      }
+                    >
+                      ۱۰ زبان پرتکرار ترجمه‌نشده
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() =>
+                        setBatchTargetLangs(
+                          untranslatedOptions
+                            .filter((o) => o.code !== batchSourceLang)
+                            .map((o) => o.code)
+                        )
+                      }
+                    >
+                      همه زبان‌های ترجمه‌نشده ({untranslatedOptions.filter((o) => o.code !== batchSourceLang).length})
+                    </Button>
+                    <Button size="small" color="inherit" onClick={() => setBatchTargetLangs([])}>
+                      پاک کردن انتخاب
+                    </Button>
+                    <Box sx={{ flexGrow: 1 }} />
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color="secondary"
+                      startIcon={<PlayArrowRoundedIcon />}
+                      disabled={batchRunning || batchTargetLangs.length === 0}
+                      onClick={handleBatchTranslate}
+                    >
+                      {batchRunning
+                        ? `در حال ترجمه و ذخیره (${batchProgress}%)...`
+                        : mt(
+                            'sb_trans_batch_run',
+                            'ترجمه و ذخیره برای زبان‌های انتخاب‌شده',
+                            'Translate & Save Selected Languages'
+                          )}
+                    </Button>
+                  </Stack>
+
+                  {batchRunning && <LinearProgress variant="determinate" value={batchProgress} />}
+                  {batchWarnings.length > 0 && (
+                    <Alert severity="warning">
+                      {batchWarnings.slice(0, 4).map((w, idx) => (
+                        <div key={idx}>{w}</div>
+                      ))}
+                    </Alert>
+                  )}
+                </>
+              )}
+            </Stack>
+          </Paper>
+        </Collapse>
+
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 5 }}>
             <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
@@ -310,6 +906,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
               component="form"
               id="sb-entity-translation-form"
               spacing={2}
+              noValidate
               onSubmit={formik.handleSubmit}
             >
               <TranslationLanguageSelect
@@ -325,7 +922,16 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 label={t('common_language')}
                 required
                 value={formik.values.languageCode}
-                onChange={(code) => setSelectedLang(code || null)}
+                error={Boolean(formik.touched.languageCode && formik.errors.languageCode)}
+                helperText={
+                  formik.touched.languageCode && formik.errors.languageCode
+                    ? String(formik.errors.languageCode)
+                    : undefined
+                }
+                onChange={(code) => {
+                  formik.setFieldTouched('languageCode', true, false);
+                  setSelectedLang(code || null);
+                }}
               />
               {!effectiveShowAll && allLanguagesTranslated && (
                 <Alert severity="success" variant="outlined">
@@ -343,6 +949,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 label={t('common_title')}
                 value={formik.values.title}
                 onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                error={Boolean(formik.touched.title && formik.errors.title)}
+                helperText={formik.touched.title && formik.errors.title ? String(formik.errors.title) : undefined}
                 slotProps={{ htmlInput: { maxLength: 200 } }}
               />
               <TextField
@@ -353,6 +962,13 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 label={t('common_description')}
                 value={formik.values.description}
                 onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                error={Boolean(formik.touched.description && formik.errors.description)}
+                helperText={
+                  formik.touched.description && formik.errors.description
+                    ? String(formik.errors.description)
+                    : undefined
+                }
                 slotProps={{ htmlInput: { maxLength: 500 } }}
               />
               {extraFields.map((field) => (
@@ -365,6 +981,13 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                   label={field.label}
                   value={formik.values[field.name] ?? ''}
                   onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={Boolean(formik.touched[field.name] && formik.errors[field.name])}
+                  helperText={
+                    formik.touched[field.name] && formik.errors[field.name]
+                      ? String(formik.errors[field.name])
+                      : undefined
+                  }
                   slotProps={field.maxLength ? { htmlInput: { maxLength: field.maxLength } } : undefined}
                 />
               ))}
@@ -388,11 +1011,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
           type="submit"
           form="sb-entity-translation-form"
           variant="contained"
-          disabled={
-            saving ||
-            !String(formik.values.languageCode ?? '').trim() ||
-            (requireTitle && !String(formik.values.title ?? '').trim())
-          }
+          disabled={saving || batchRunning}
         >
           {t('common_save')}
         </Button>

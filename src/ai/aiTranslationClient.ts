@@ -1,7 +1,7 @@
 import { extractI18nPlaceholders } from '../i18n/sqlI18next';
 
-export type AiProviderType = 'gemini' | 'openai' | 'grok' | 'deepseek' | 'custom';
-export type AiAuthMode = 'ApiKey' | 'BearerToken';
+export type AiProviderType = 'gemini' | 'openai' | 'grok' | 'deepseek' | 'ollama' | 'custom';
+export type AiAuthMode = 'ApiKey' | 'BearerToken' | 'None';
 
 export interface AiProviderPreset {
   type: AiProviderType;
@@ -12,6 +12,7 @@ export interface AiProviderPreset {
   suggestedModels: string[];
   defaultAuthMode: AiAuthMode;
   keyHint: string;
+  requiresApiKey?: boolean;
 }
 
 export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
@@ -59,6 +60,18 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
     suggestedModels: ['deepseek-chat', 'deepseek-reasoner'],
     defaultAuthMode: 'BearerToken',
     keyHint: 'sk-...',
+    requiresApiKey: true,
+  },
+  ollama: {
+    type: 'ollama',
+    label: 'Ollama (آفلاین / محلی)',
+    shortLabel: 'Ollama',
+    defaultBaseUrl: 'http://localhost:11434',
+    defaultModel: 'llama3.1',
+    suggestedModels: ['llama3.1', 'llama3.2', 'gemma3', 'qwen2.5', 'mistral', 'phi3'],
+    defaultAuthMode: 'None',
+    keyHint: 'بدون نیاز به کلید (آفلاین)',
+    requiresApiKey: false,
   },
   custom: {
     type: 'custom',
@@ -69,6 +82,7 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
     suggestedModels: ['gpt-4o-mini'],
     defaultAuthMode: 'BearerToken',
     keyHint: 'API Key / Token',
+    requiresApiKey: true,
   },
 };
 
@@ -123,8 +137,19 @@ export interface AiDirectTranslateOptions {
   items: AiTranslationInputItem[];
   customPrompt?: string;
   chunkSize?: number;
+  gatewayUrl?: string;
+  languagePrefix?: string;
+  token?: string | null;
   fetcher?: typeof fetch;
   onProgress?: (info: { completedSteps: number; totalSteps: number; languageCode: string }) => void;
+}
+
+export interface OllamaDetectionResult {
+  available: boolean;
+  via: 'direct' | 'backend' | 'none';
+  baseUrl: string;
+  models: string[];
+  message: string;
 }
 
 export interface AiDirectTranslateResult {
@@ -264,24 +289,182 @@ async function fetchWithRateLimitRetry(
   }
 }
 
+export async function detectLocalOllama(opts?: {
+  baseUrl?: string;
+  gatewayUrl?: string;
+  languagePrefix?: string;
+  token?: string | null;
+  fetcher?: typeof fetch;
+}): Promise<OllamaDetectionResult> {
+  const fetchFn = opts?.fetcher || fetch;
+  const base = (opts?.baseUrl || AI_PROVIDER_PRESETS.ollama.defaultBaseUrl).trim().replace(/\/+$/, '');
+
+  // ۱. بررسی مستقیم روی سیستم کاربر (localhost:11434)
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 1800) : null;
+    const res = await fetchFn(`${base}/api/tags`, {
+      method: 'GET',
+      signal: controller?.signal,
+    });
+    if (timer) clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      const models: string[] = Array.isArray(json?.models)
+        ? json.models.map((m: any) => String(m?.name || '').trim()).filter(Boolean)
+        : [];
+      return {
+        available: true,
+        via: 'direct',
+        baseUrl: base,
+        models: Array.from(new Set(models)),
+        message:
+          models.length > 0
+            ? `Ollama آفلاین متصل است (${models.length} مدل یافت شد)`
+            : 'Ollama آفلاین متصل است ولی مدلی نصب نشده است.',
+      };
+    }
+  } catch {
+    // اگر مرورگر نتوانست مستقیم متصل شود، از طریق سرور API_Language بررسی می‌کنیم
+  }
+
+  // ۲. بررسی از طریق بک‌اند API_Language (در صورت وجود Gateway)
+  if (opts?.gatewayUrl?.trim()) {
+    try {
+      const gw = opts.gatewayUrl.trim().replace(/\/+$/, '');
+      const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      if (opts.token) {
+        headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
+      }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+      const res = await fetchFn(
+        `${gw}${prefix}/api/AiTranslation/OllamaStatus?baseUrl=${encodeURIComponent(base)}`,
+        { method: 'GET', headers, signal: controller?.signal }
+      );
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.available) {
+          const models: string[] = Array.isArray(data.models) ? data.models : [];
+          return {
+            available: true,
+            via: 'backend',
+            baseUrl: data.baseUrl || base,
+            models,
+            message: data.message || `Ollama از طریق سرور در دسترس است (${models.length} مدل)`,
+          };
+        }
+      }
+    } catch {
+      // ignore backend probe failure
+    }
+  }
+
+  return {
+    available: false,
+    via: 'none',
+    baseUrl: base,
+    models: [],
+    message: 'سرویس آفلاین Ollama در دسترس نیست.',
+  };
+}
+
 async function callDirectAiProvider(
   profile: AiAgentProfile,
   sourceLang: string,
   targetLang: string,
   inputDict: Record<string, string>,
   customPrompt?: string,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  backendFallback?: { gatewayUrl?: string; languagePrefix?: string; token?: string | null }
 ): Promise<Record<string, string>> {
+  const preset = AI_PROVIDER_PRESETS[profile.providerType] || AI_PROVIDER_PRESETS.gemini;
   const secret = (profile.apiKey || '').trim();
-  if (!secret) {
+  if (preset.requiresApiKey !== false && !secret) {
     throw new Error('کلید API یا توکن اتصال هوش مصنوعی وارد نشده است.');
   }
 
-  const preset = AI_PROVIDER_PRESETS[profile.providerType] || AI_PROVIDER_PRESETS.gemini;
   const baseUrl = (profile.baseUrl || preset.defaultBaseUrl).trim().replace(/\/+$/, '');
   const modelName = (profile.modelName || preset.defaultModel).trim();
   const systemInstruction = buildSystemPrompt(sourceLang, targetLang, customPrompt);
   const inputJson = JSON.stringify(inputDict);
+
+  if (profile.providerType === 'ollama') {
+    try {
+      const endpoint = `${baseUrl}/api/chat`;
+      const res = await fetcher(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: modelName,
+          stream: false,
+          format: 'json',
+          options: { temperature: 0.1 },
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: inputJson },
+          ],
+        }),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error(`Ollama HTTP ${res.status}: ${text.slice(0, 240)}`);
+      }
+      const json = JSON.parse(text);
+      const rawContent = json?.message?.content || json?.response || '{}';
+      return parseStrictAiJsonDictionary(rawContent);
+    } catch (directErr: any) {
+      if (backendFallback?.gatewayUrl?.trim()) {
+        const gw = backendFallback.gatewayUrl.trim().replace(/\/+$/, '');
+        const prefix = backendFallback.languagePrefix
+          ? `/${backendFallback.languagePrefix.replace(/^\/+|\/+$/g, '')}`
+          : '';
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        };
+        if (backendFallback.token) {
+          headers.Authorization = backendFallback.token.startsWith('Bearer ')
+            ? backendFallback.token
+            : `Bearer ${backendFallback.token}`;
+        }
+        const manualItems = Object.entries(inputDict).map(([k, v]) => ({
+          translationKey: k,
+          text: v,
+          defaultFa: sourceLang === 'fa' ? v : undefined,
+          defaultEn: sourceLang === 'en' ? v : undefined,
+        }));
+        const res = await fetcher(`${gw}${prefix}/api/AiTranslation/BulkTranslate`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            providerType: 'ollama',
+            baseUrl,
+            modelName,
+            sourceLanguage: sourceLang,
+            targetLanguageCodes: [targetLang],
+            manualItems,
+            customPrompt,
+            saveToDatabase: false,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.message || directErr?.message || `Ollama Proxy HTTP ${res.status}`);
+        }
+        const dict: Record<string, string> = {};
+        for (const entry of Array.isArray(data?.entries) ? data.entries : []) {
+          if (entry?.translationKey && entry?.translatedText) {
+            dict[entry.translationKey] = entry.translatedText;
+          }
+        }
+        return dict;
+      }
+      throw directErr;
+    }
+  }
 
   if (profile.providerType === 'gemini') {
     const endpoint = `${baseUrl}/models/${encodeURIComponent(modelName)}:generateContent`;
@@ -350,7 +533,8 @@ async function callDirectAiProvider(
 
 export async function testAiConnection(
   profile: AiAgentProfile,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  backendFallback?: { gatewayUrl?: string; languagePrefix?: string; token?: string | null }
 ): Promise<AiConnectionTestResult> {
   const started = Date.now();
   try {
@@ -360,7 +544,8 @@ export async function testAiConnection(
       'fa',
       { health_ping: 'Welcome {{user}}' },
       undefined,
-      fetcher
+      fetcher,
+      backendFallback
     );
     const sample = out.health_ping || '';
     const ok = Boolean(sample.trim());
@@ -429,7 +614,12 @@ export async function translateItemsDirect(
           targetLang,
           inputDict,
           options.customPrompt,
-          options.fetcher
+          options.fetcher,
+          {
+            gatewayUrl: options.gatewayUrl,
+            languagePrefix: options.languagePrefix,
+            token: options.token,
+          }
         );
 
         for (const item of slice) {

@@ -158,7 +158,16 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_trans_all_done_chip": "همه زبان‌ها ترجمه شده‌اند",
     "sb_trans_remaining_chip": "{{count}} ترجمه‌نشده",
     "sb_trans_all_done_empty": "همه زبان‌ها برای این رکورد ترجمه شده‌اند.",
-    "sb_trans_search_placeholder": "جستجوی کد یا نام زبان (فارسی، انگلیسی و...)..."
+    "sb_trans_search_placeholder": "جستجوی کد یا نام زبان (فارسی، انگلیسی و...)...",
+    "sb_trans_batch_title": "ترجمه هوشمند دسته‌ای زبان‌های ترجمه‌نشده (AI / Ollama)",
+    "sb_trans_batch_source": "زبان ورودی (مبدأ)",
+    "sb_trans_batch_targets": "زبان‌های خروجی ترجمه‌نشده",
+    "sb_trans_batch_provider": "موتور هوش مصنوعی (آنلاین / آفلاین Ollama)",
+    "sb_trans_batch_run": "ترجمه و ذخیره برای زبان‌های انتخاب‌شده",
+    "sb_trans_ollama_online": "Ollama آفلاین آماده است ({{count}} مدل)",
+    "sb_validation_required": "تکمیل این فیلد الزامی است.",
+    "sb_validation_language_code": "کد زبان باید دقیقاً ۲ حرف انگلیسی باشد.",
+    "sb_validation_max_length": "حداکثر طول مجاز {{max}} کاراکتر است."
   },
   "en": {
     "sb_pagination_item_label": "items",
@@ -317,7 +326,16 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_trans_all_done_chip": "All languages translated",
     "sb_trans_remaining_chip": "{{count}} untranslated",
     "sb_trans_all_done_empty": "All languages have been translated for this record.",
-    "sb_trans_search_placeholder": "Search language code or name..."
+    "sb_trans_search_placeholder": "Search language code or name...",
+    "sb_trans_batch_title": "Batch Auto-Translate Untranslated Languages (AI / Ollama)",
+    "sb_trans_batch_source": "Source Language",
+    "sb_trans_batch_targets": "Untranslated Target Languages",
+    "sb_trans_batch_provider": "AI Provider (Online / Offline Ollama)",
+    "sb_trans_batch_run": "Translate & Save Selected Languages",
+    "sb_trans_ollama_online": "Offline Ollama Ready ({{count}} models)",
+    "sb_validation_required": "This field is required.",
+    "sb_validation_language_code": "Language code must be exactly 2 letters.",
+    "sb_validation_max_length": "Maximum allowed length is {{max}} characters."
   },
   "de": {
     "sb_pagination_item_label": "Artikel",

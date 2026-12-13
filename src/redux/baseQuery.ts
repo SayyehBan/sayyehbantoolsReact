@@ -7,17 +7,46 @@ export interface DynamicBaseQueryConfig {
   tokenStorageKey: string;
   transformUrl?: (url: string) => string;
   reportDiagnostics?: boolean;
+  getFallbackBaseUrls?: () => string[];
+  onBaseUrlResolved?: (resolvedUrl: string) => void;
+  healthProbePath?: string;
+}
+
+function buildDefaultFallbackUrls(currentBase: string): string[] {
+  if (typeof window === 'undefined' || !window.location?.hostname) return [];
+  const host = window.location.hostname;
+  const candidates: string[] = [];
+  try {
+    const parsed = new URL(currentBase);
+    const port = parsed.port ? `:${parsed.port}` : '';
+    if (parsed.hostname !== host) {
+      candidates.push(`${parsed.protocol}//${host}${port}`);
+    }
+    if (parsed.hostname !== 'localhost') {
+      candidates.push(`${parsed.protocol}//localhost${port}`);
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return candidates;
 }
 
 export function createDynamicBaseQuery(
   config: DynamicBaseQueryConfig
 ): BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> {
-  const { getBaseUrl, tokenStorageKey, transformUrl, reportDiagnostics = true } = config;
+  const {
+    getBaseUrl,
+    tokenStorageKey,
+    transformUrl,
+    reportDiagnostics = true,
+    getFallbackBaseUrls,
+    onBaseUrlResolved,
+    healthProbePath = 'api/System/Health',
+  } = config;
 
-  return async (args, api, extraOptions) => {
-    const baseUrl = `${getBaseUrl().replace(/\/+$/, '')}/`;
-    const rawBaseQuery = fetchBaseQuery({
-      baseUrl,
+  const makeRawQuery = (baseUrl: string) =>
+    fetchBaseQuery({
+      baseUrl: `${baseUrl.replace(/\/+$/, '')}/`,
       prepareHeaders: (headers, { getState }) => {
         const stateToken = (getState() as any)?.auth?.token;
         const storageToken =
@@ -30,6 +59,8 @@ export function createDynamicBaseQuery(
       },
     });
 
+  return async (args, api, extraOptions) => {
+    const currentBase = getBaseUrl().replace(/\/+$/, '');
     const normalizedArgs = transformUrl
       ? typeof args === 'string'
         ? transformUrl(args)
@@ -42,7 +73,33 @@ export function createDynamicBaseQuery(
       typeof normalizedArgs === 'string' ? 'GET' : normalizedArgs.method || 'GET';
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-    const result = await rawBaseQuery(normalizedArgs, api, extraOptions);
+    let result = await makeRawQuery(currentBase)(normalizedArgs, api, extraOptions);
+
+    if (
+      result.error &&
+      (result.error.status === 'FETCH_ERROR' || result.error.status === 'TIMEOUT_ERROR')
+    ) {
+      const customFallbacks = getFallbackBaseUrls ? getFallbackBaseUrls() : [];
+      const candidates = Array.from(
+        new Set([...customFallbacks, ...buildDefaultFallbackUrls(currentBase)].map((u) => u.replace(/\/+$/, '')))
+      ).filter((u) => u && u !== currentBase);
+
+      for (const candidate of candidates) {
+        try {
+          const probe = await fetch(`${candidate}/${healthProbePath.replace(/^\/+/, '')}`, {
+            method: 'GET',
+            cache: 'no-store',
+          });
+          if (probe.ok) {
+            onBaseUrlResolved?.(candidate);
+            result = await makeRawQuery(candidate)(normalizedArgs, api, extraOptions);
+            break;
+          }
+        } catch {
+          // try next candidate
+        }
+      }
+    }
 
     if (reportDiagnostics) {
       const client = getSayehBanDiagnostics();

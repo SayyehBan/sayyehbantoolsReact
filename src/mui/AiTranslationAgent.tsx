@@ -57,7 +57,9 @@ import {
   AiTranslatedEntryResult,
   AiTranslationInputItem,
   DEFAULT_AI_PROFILES_STORAGE_KEY,
+  OllamaDetectionResult,
   createAiProfile,
+  detectLocalOllama,
   fetchLanguageDbKeysForAgent,
   loadAiProfiles,
   resolveItemSourceText,
@@ -126,7 +128,7 @@ export interface AiTranslationAgentProps {
   iranFlagSrc?: string;
 }
 
-const PROVIDER_ORDER: AiProviderType[] = ['gemini', 'openai', 'grok', 'deepseek', 'custom'];
+const PROVIDER_ORDER: AiProviderType[] = ['gemini', 'openai', 'grok', 'deepseek', 'ollama', 'custom'];
 const TOP_TARGET_LANGS = ['fa', 'en', 'ar', 'tr', 'de', 'fr', 'es', 'ru', 'zh', 'ja'];
 
 export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
@@ -225,6 +227,45 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     createAiProfile('gemini', { isDefault: true })
   );
   const [testingConn, setTestingConn] = useState(false);
+  const [ollamaInfo, setOllamaInfo] = useState<OllamaDetectionResult | null>(null);
+  const [checkingOllama, setCheckingOllama] = useState(false);
+
+  const probeOllama = async (customUrl?: string) => {
+    setCheckingOllama(true);
+    try {
+      const info = await detectLocalOllama({
+        baseUrl: customUrl,
+        gatewayUrl,
+        languagePrefix,
+        token,
+      });
+      setOllamaInfo(info);
+      if (info.available && info.models.length > 0) {
+        setProfiles((prev) => {
+          const hasOllama = prev.some((p) => p.providerType === 'ollama');
+          if (hasOllama) return prev;
+          const autoOllama = createAiProfile('ollama', {
+            baseUrl: info.baseUrl,
+            modelName: info.models[0],
+            accountLabel: info.via === 'backend' ? 'Ollama (Server)' : 'Ollama (Local)',
+            isDefault: prev.length === 0,
+          });
+          const next = [...prev, autoOllama];
+          saveAiProfiles(next, storageKey);
+          setSelectedProfileId((cur) => cur || autoOllama.id);
+          return next;
+        });
+      }
+    } finally {
+      setCheckingOllama(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen || variant === 'inline') {
+      probeOllama();
+    }
+  }, [isOpen, variant, gatewayUrl]);
 
   // Translation state
   const [sourceLang, setSourceLang] = useState<string>(normalizedActiveLang);
@@ -327,16 +368,17 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   };
 
   const handleSaveProfile = () => {
-    if (!editingProfile.apiKey.trim()) {
+    const preset = AI_PROVIDER_PRESETS[editingProfile.providerType] || AI_PROVIDER_PRESETS.gemini;
+    if (preset.requiresApiKey !== false && !editingProfile.apiKey.trim()) {
       errorMessage('وارد کردن API Key یا Token الزامی است.');
       return;
     }
     const clean: AiAgentProfile = {
       ...editingProfile,
       apiKey: editingProfile.apiKey.trim(),
-      baseUrl: editingProfile.baseUrl.trim(),
-      modelName: editingProfile.modelName.trim(),
-      displayName: editingProfile.displayName.trim() || AI_PROVIDER_PRESETS[editingProfile.providerType].label,
+      baseUrl: editingProfile.baseUrl.trim() || preset.defaultBaseUrl,
+      modelName: editingProfile.modelName.trim() || preset.defaultModel,
+      displayName: editingProfile.displayName.trim() || preset.label,
     };
 
     let next = profiles.some((p) => p.id === clean.id)
@@ -363,7 +405,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
   const handleTestProfile = async (prof: AiAgentProfile) => {
     setTestingConn(true);
-    const res = await testAiConnection(prof);
+    const res = await testAiConnection(prof, fetch, { gatewayUrl, languagePrefix, token });
     setTestingConn(false);
 
     const updated = profiles.map((p) =>
@@ -409,10 +451,17 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   };
 
   const handleTranslate = async () => {
-    const profileToUse = activeProfile || (editingProfile.apiKey.trim() ? editingProfile : null);
-    if (!profileToUse || !profileToUse.apiKey.trim()) {
+    const fallbackPreset = AI_PROVIDER_PRESETS[editingProfile.providerType] || AI_PROVIDER_PRESETS.gemini;
+    const canUseEditing =
+      fallbackPreset.requiresApiKey === false || Boolean(editingProfile.apiKey.trim());
+    const profileToUse = activeProfile || (canUseEditing ? editingProfile : null);
+    const activePreset = profileToUse
+      ? AI_PROVIDER_PRESETS[profileToUse.providerType] || AI_PROVIDER_PRESETS.gemini
+      : null;
+
+    if (!profileToUse || (activePreset?.requiresApiKey !== false && !profileToUse.apiKey.trim())) {
       setShowAccountPanel(true);
-      warningMessage('ابتدا یکی از سرویس‌های هوش مصنوعی (Gemini / ChatGPT / Grok / DeepSeek) را با کلید شخصی خود متصل کنید.');
+      warningMessage('ابتدا یکی از سرویس‌های هوش مصنوعی (Gemini / ChatGPT / Grok / DeepSeek / Ollama) را متصل کنید.');
       return;
     }
 
@@ -436,6 +485,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         targetLanguages: targetLangs,
         items: inputItems,
         customPrompt,
+        gatewayUrl,
+        languagePrefix,
+        token,
         onProgress: ({ completedSteps, totalSteps }) => {
           setProgressPct(Math.round((completedSteps / Math.max(1, totalSteps)) * 100));
         },
@@ -556,8 +608,25 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
             <KeyRoundedIcon color="primary" fontSize="small" />
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              اتصال مستقیم (بدون واسط) با اکانت شخصی:
+              اتصال مستقیم (آنلاین یا آفلاین Ollama):
             </Typography>
+            {ollamaInfo?.available && (
+              <Chip
+                size="small"
+                color="success"
+                variant="outlined"
+                label={`Ollama آماده (${ollamaInfo.models.length} مدل)`}
+                onClick={() => {
+                  const existingOllama = profiles.find((p) => p.providerType === 'ollama');
+                  if (existingOllama) {
+                    setSelectedProfileId(existingOllama.id);
+                  } else {
+                    handleApplyPreset('ollama');
+                    setShowAccountPanel(true);
+                  }
+                }}
+              />
+            )}
             {profiles.length > 0 ? (
               <FormControl size="small" sx={{ minWidth: 230 }}>
                 <Select
@@ -639,7 +708,12 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   size="small"
                   fullWidth
                   type="password"
-                  label={`API Key / Token (${AI_PROVIDER_PRESETS[editingProfile.providerType].keyHint})`}
+                  disabled={AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey === false}
+                  label={
+                    AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey === false
+                      ? 'کلید API (برای Ollama نیازی نیست)'
+                      : `API Key / Token (${AI_PROVIDER_PRESETS[editingProfile.providerType].keyHint})`
+                  }
                   value={editingProfile.apiKey}
                   onChange={(e) => setEditingProfile((f) => ({ ...f, apiKey: e.target.value }))}
                 />
@@ -659,7 +733,14 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
               <Typography variant="caption" color="text.secondary">
                 مدل‌های پیشنهادی:
               </Typography>
-              {(AI_PROVIDER_PRESETS[editingProfile.providerType]?.suggestedModels || []).map((m) => (
+              {Array.from(
+                new Set([
+                  ...(editingProfile.providerType === 'ollama' && ollamaInfo?.models?.length
+                    ? ollamaInfo.models
+                    : []),
+                  ...(AI_PROVIDER_PRESETS[editingProfile.providerType]?.suggestedModels || []),
+                ])
+              ).map((m) => (
                 <Chip
                   key={m}
                   size="small"
@@ -670,6 +751,16 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   onClick={() => setEditingProfile((f) => ({ ...f, modelName: m }))}
                 />
               ))}
+              {editingProfile.providerType === 'ollama' && (
+                <Button
+                  size="small"
+                  variant="text"
+                  disabled={checkingOllama}
+                  onClick={() => probeOllama(editingProfile.baseUrl)}
+                >
+                  {checkingOllama ? 'در حال بررسی Ollama...' : 'اسکن مدل‌های Ollama'}
+                </Button>
+              )}
             </Stack>
 
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
@@ -686,7 +777,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 variant="outlined"
                 startIcon={<ScienceRoundedIcon />}
                 onClick={() => handleTestProfile(editingProfile)}
-                disabled={testingConn || !editingProfile.apiKey.trim()}
+                disabled={
+                  testingConn ||
+                  (AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey !== false &&
+                    !editingProfile.apiKey.trim())
+                }
               >
                 تست مستقیم
               </Button>
