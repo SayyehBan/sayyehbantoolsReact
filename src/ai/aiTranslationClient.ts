@@ -256,16 +256,18 @@ function buildSystemPrompt(
   targetLang: string,
   customPrompt?: string
 ): string {
+  const extra = (customPrompt || '').trim();
   const base =
     `You are a precise software & content localization engine. ` +
-    `Automatically understand the source text in language '${sourceLang}' and translate every value in the input JSON object into target language code '${targetLang}'. ` +
+    `Automatically understand the source text in language '${sourceLang}' and process every value in the input JSON object into target language code '${targetLang}'. ` +
     `CRITICAL RULES: ` +
     `1) Return ONLY a valid raw JSON object with the exact same keys as the input. No markdown fences, no commentary, no explanations. ` +
     `2) Preserve ALL template placeholders such as {{name}}, {{count}}, {value}, %s, %d verbatim without translating or altering variable names. ` +
     `3) Keep brand/technical acronyms (API, SQL, JWT, URL, IP, CORS, Redis) natural and accurate.`;
 
-  const extra = (customPrompt || '').trim();
-  return extra ? `${base} Additional instructions from user: ${extra}` : base;
+  return extra
+    ? `${base}\nHIGHEST PRIORITY USER INSTRUCTION (must override default semantic translation whenever applicable — e.g. if asked to transliterate/keep proper names or write phonetic equivalents instead of translating meanings): ${extra}`
+    : base;
 }
 
 const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -731,18 +733,30 @@ export async function saveAiTranslationsToLanguageDb(
   }
 
   const fetchFn = opts.fetcher || fetch;
-  const res = await fetchFn(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ items }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data?.message || data?.Message || `HTTP ${res.status}`);
+  const chunkSize = 250;
+  let totalSaved = 0;
+  let lastMessage = `${items.length} ترجمه در LanguageDB ذخیره شد.`;
+
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const chunk = items.slice(i, i + chunkSize);
+    const res = await fetchFn(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ items: chunk }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.Message || `HTTP ${res.status}`);
+    }
+    totalSaved += data?.affectedCount ?? chunk.length;
+    if (data?.message?.message) {
+      lastMessage = data.message.message;
+    }
   }
+
   return {
-    savedCount: data?.affectedCount ?? items.length,
-    message: data?.message?.message || `${items.length} ترجمه در LanguageDB ذخیره شد.`,
+    savedCount: totalSaved,
+    message: lastMessage,
   };
 }
 

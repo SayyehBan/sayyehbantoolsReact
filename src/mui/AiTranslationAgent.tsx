@@ -15,6 +15,7 @@ import {
   FormControl,
   Grid,
   IconButton,
+  InputAdornment,
   InputLabel,
   LinearProgress,
   ListItemText,
@@ -50,6 +51,7 @@ import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import CloudDownloadRoundedIcon from '@mui/icons-material/CloudDownloadRounded';
 import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import {
   AI_PROVIDER_PRESETS,
   AiAgentProfile,
@@ -76,6 +78,7 @@ import {
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
+import { SayyehBanPagination } from './SayyehBanPagination';
 import { TranslationLanguageSelect } from './TranslationLanguageSelect';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
@@ -288,6 +291,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   const [savingAll, setSavingAll] = useState(false);
   const [results, setResults] = useState<AiTranslatedEntryResult[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [resultsSearch, setResultsSearch] = useState('');
+  const [resultsPage, setResultsPage] = useState(0);
+  const [resultsPageSize, setResultsPageSize] = useState(10);
 
   // Automatically follow whichever language the user is currently on
   useEffect(() => {
@@ -506,11 +512,42 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     }
   };
 
-  const handleEditResultText = (idx: number, nextText: string) => {
+  const handleEditResultText = (key: string, languageCode: string, nextText: string) => {
     setResults((prev) =>
-      prev.map((row, i) => (i === idx ? { ...row, translatedText: nextText } : row))
+      prev.map((row) =>
+        row.key === key && row.languageCode === languageCode
+          ? { ...row, translatedText: nextText }
+          : row
+      )
     );
   };
+
+  const filteredResults = useMemo(() => {
+    const q = normalizeLanguageSearchText(resultsSearch);
+    if (!q) return results;
+    return results.filter((row) => {
+      const hay = normalizeLanguageSearchText(
+        `${row.key} ${row.languageCode} ${row.sourceText} ${row.translatedText}`
+      );
+      return hay.includes(q);
+    });
+  }, [results, resultsSearch]);
+
+  useEffect(() => {
+    const maxPage = Math.max(0, Math.ceil(filteredResults.length / resultsPageSize) - 1);
+    if (resultsPage > maxPage) {
+      setResultsPage(maxPage);
+    }
+  }, [filteredResults.length, resultsPageSize, resultsPage]);
+
+  const pagedResults = useMemo(
+    () =>
+      filteredResults.slice(
+        resultsPage * resultsPageSize,
+        resultsPage * resultsPageSize + resultsPageSize
+      ),
+    [filteredResults, resultsPage, resultsPageSize]
+  );
 
   const handlePrepareManualRows = () => {
     const inputItems = buildInputItems();
@@ -1054,16 +1091,41 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
       </Paper>
 
       {/* Optional Custom Prompt */}
-      <TextField
-        size="small"
-        fullWidth
-        multiline
-        minRows={2}
-        label="پرامت دلخواه (اختیاری)"
-        placeholder="اگر خالی بگذارید، Agent به‌صورت خودکار متن زبان مبدأ را با حفظ {{پارامترها}} بدون توضیح اضافه به زبان‌های مقصد ترجمه می‌کند..."
-        value={customPrompt}
-        onChange={(e) => setCustomPrompt(e.target.value)}
-      />
+      <Stack spacing={0.75}>
+        <TextField
+          size="small"
+          fullWidth
+          multiline
+          minRows={2}
+          label="پرامت دلخواه (اختیاری)"
+          placeholder="اگر خالی بگذارید، Agent به‌صورت خودکار متن زبان مبدأ را با حفظ {{پارامترها}} ترجمه می‌کند؛ یا مثلاً بنویسید: این یک نام خاص است و فقط معادل آوایی آن را بنویس (کوروش ← Kouroush و نه Cyrus)"
+          value={customPrompt}
+          onChange={(e) => setCustomPrompt(e.target.value)}
+        />
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
+          <Chip
+            size="small"
+            variant="outlined"
+            color="info"
+            clickable
+            label="حالت معادل‌نویسی نام‌های خاص (بدون ترجمه اسم)"
+            onClick={() =>
+              setCustomPrompt(
+                'Proper names / nouns rule: DO NOT translate the semantic meaning of personal, historical, or proper names. Only write their phonetic transliteration in the target language script (for example, write "Kouroush" instead of "Cyrus").'
+              )
+            }
+          />
+          {customPrompt && (
+            <Chip
+              size="small"
+              variant="outlined"
+              clickable
+              label="پاک کردن پرامت"
+              onClick={() => setCustomPrompt('')}
+            />
+          )}
+        </Stack>
+      </Stack>
 
       {/* Save Governance Options (Pending Review & Cross-Service Shared Distribution) */}
       <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
@@ -1148,58 +1210,98 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
       )}
 
       {results.length > 0 && (
-        <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 300 }}>
-          <Table size="small" stickyHeader>
-            <TableHead>
-              <TableRow>
-                <TableCell>کلید</TableCell>
-                <TableCell>زبان</TableCell>
-                <TableCell>متن مبدأ ({sourceLang})</TableCell>
-                <TableCell>ترجمه تولیدشده (قابل ویرایش)</TableCell>
-                <TableCell align="center">پارامترها</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {results.map((row, idx) => (
-                <TableRow key={`${row.key}_${row.languageCode}_${idx}`}>
-                  <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{row.key}</TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      icon={
-                        <LanguageFlag
-                          languageCode={row.languageCode}
-                          iranFlagSrc={iranFlagSrc}
-                          width={16}
-                          height={12}
-                        />
-                      }
-                      label={row.languageCode}
-                      variant="outlined"
-                    />
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: 200 }}>{row.sourceText}</TableCell>
-                  <TableCell sx={{ minWidth: 240 }}>
-                    <TextField
-                      size="small"
-                      fullWidth
-                      value={row.translatedText}
-                      onChange={(e) => handleEditResultText(idx, e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell align="center">
-                    <Chip
-                      size="small"
-                      icon={row.placeholderValid ? <CheckCircleRoundedIcon /> : <WarningAmberRoundedIcon />}
-                      color={row.placeholderValid ? 'success' : 'error'}
-                      label={row.placeholderValid ? 'سالم' : 'ناقص'}
-                    />
-                  </TableCell>
+        <Stack spacing={1.25}>
+          <TextField
+            size="small"
+            fullWidth
+            value={resultsSearch}
+            onChange={(e) => {
+              setResultsSearch(e.target.value);
+              setResultsPage(0);
+            }}
+            placeholder={mt(
+              'ai_agent_results_search',
+              'جستجو در نتایج ترجمه (کد زبان، کلید یا متن ترجمه)...',
+              'Search translation results (language code, key, text)...'
+            )}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRoundedIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+          <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 340 }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  <TableCell>کلید</TableCell>
+                  <TableCell>زبان</TableCell>
+                  <TableCell>متن مبدأ ({sourceLang})</TableCell>
+                  <TableCell>ترجمه تولیدشده (قابل ویرایش)</TableCell>
+                  <TableCell align="center">پارامترها</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {pagedResults.map((row, idx) => (
+                  <TableRow key={`${row.key}_${row.languageCode}_${resultsPage * resultsPageSize + idx}`}>
+                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{row.key}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        icon={
+                          <LanguageFlag
+                            languageCode={row.languageCode}
+                            iranFlagSrc={iranFlagSrc}
+                            width={16}
+                            height={12}
+                          />
+                        }
+                        label={row.languageCode}
+                        variant="outlined"
+                      />
+                    </TableCell>
+                    <TableCell sx={{ maxWidth: 200 }}>{row.sourceText}</TableCell>
+                    <TableCell sx={{ minWidth: 240 }}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        value={row.translatedText}
+                        onChange={(e) =>
+                          handleEditResultText(row.key, row.languageCode, e.target.value)
+                        }
+                      />
+                    </TableCell>
+                    <TableCell align="center">
+                      <Chip
+                        size="small"
+                        icon={row.placeholderValid ? <CheckCircleRoundedIcon /> : <WarningAmberRoundedIcon />}
+                        color={row.placeholderValid ? 'success' : 'error'}
+                        label={row.placeholderValid ? 'سالم' : 'ناقص'}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <SayyehBanPagination
+            totalCount={filteredResults.length}
+            page={resultsPage}
+            zeroBased
+            pageSize={resultsPageSize}
+            pageSizeOptions={[10, 25, 50, 100]}
+            onPageChange={(p) => setResultsPage(p)}
+            onPageSizeChange={(sz) => {
+              setResultsPageSize(sz);
+              setResultsPage(0);
+            }}
+            languageCode={normalizedActiveLang}
+          />
+        </Stack>
       )}
     </Stack>
   );

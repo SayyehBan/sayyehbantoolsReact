@@ -15,6 +15,7 @@ import {
   FormControlLabel,
   Grid,
   IconButton,
+  InputAdornment,
   InputLabel,
   LinearProgress,
   List,
@@ -35,6 +36,7 @@ import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { useFormik } from 'formik';
 import { useTranslation } from 'react-i18next';
 import {
@@ -56,6 +58,7 @@ import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
 import { useMuiTranslator } from './muiI18n';
+import { SayyehBanPagination } from './SayyehBanPagination';
 import { TranslationLanguageSelect } from './TranslationLanguageSelect';
 
 export interface TranslationExtraField {
@@ -140,9 +143,15 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   const [batchSourceLang, setBatchSourceLang] = useState<string>('');
   const [batchTargetLangs, setBatchTargetLangs] = useState<string[]>([]);
   const [batchLangSearch, setBatchLangSearch] = useState('');
+  const [batchCustomPrompt, setBatchCustomPrompt] = useState('');
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchProgress, setBatchProgress] = useState(0);
   const [batchWarnings, setBatchWarnings] = useState<string[]>([]);
+
+  // Existing registered translations search & pagination state
+  const [existingSearch, setExistingSearch] = useState('');
+  const [existingPage, setExistingPage] = useState(0);
+  const [existingPageSize, setExistingPageSize] = useState(5);
 
   const effectiveShowAll = isControlledShowAll ? Boolean(showAllLanguages) : internalShowAll;
 
@@ -153,6 +162,8 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       setBatchTargetLangs([]);
       setBatchWarnings([]);
       setBatchProgress(0);
+      setExistingSearch('');
+      setExistingPage(0);
       if (!isControlledShowAll) {
         setInternalShowAll(defaultShowAllLanguages);
       }
@@ -189,6 +200,57 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   );
 
   const translatedSet = useMemo(() => new Set(translatedCodes), [translatedCodes]);
+
+  const { options: allLangMetaOptions } = useMemo(
+    () =>
+      buildTranslationLanguageOptions({
+        languages,
+        localizedLanguages,
+        extraLocalizedLanguages,
+        translatedLanguageCodes: [],
+        showAllLanguages: true,
+      }),
+    [languages, localizedLanguages, extraLocalizedLanguages]
+  );
+
+  const langMetaMap = useMemo(() => {
+    const map = new Map<string, (typeof allLangMetaOptions)[number]>();
+    for (const opt of allLangMetaOptions) {
+      map.set(opt.code, opt);
+    }
+    return map;
+  }, [allLangMetaOptions]);
+
+  const filteredExistingTranslations = useMemo(() => {
+    const q = normalizeLanguageSearchText(existingSearch);
+    const list = translations || [];
+    if (!q) return list;
+    return list.filter((item) => {
+      const code = normalizeLanguageCode(item?.languageCode, '');
+      const meta = langMetaMap.get(code);
+      const extraText = extraFields.map((f) => String(item?.[f.name] || '')).join(' ');
+      const haystack = normalizeLanguageSearchText(
+        `${code} ${meta?.searchText || ''} ${item?.title || ''} ${item?.description || ''} ${extraText}`
+      );
+      return haystack.includes(q);
+    });
+  }, [translations, existingSearch, langMetaMap, extraFields]);
+
+  useEffect(() => {
+    const maxPage = Math.max(0, Math.ceil(filteredExistingTranslations.length / existingPageSize) - 1);
+    if (existingPage > maxPage) {
+      setExistingPage(maxPage);
+    }
+  }, [filteredExistingTranslations.length, existingPageSize, existingPage]);
+
+  const pagedExistingTranslations = useMemo(
+    () =>
+      filteredExistingTranslations.slice(
+        existingPage * existingPageSize,
+        existingPage * existingPageSize + existingPageSize
+      ),
+    [filteredExistingTranslations, existingPage, existingPageSize]
+  );
 
   const { options: untranslatedOptions, untranslatedCount } = useMemo(
     () =>
@@ -451,6 +513,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         sourceLanguage: srcEntry.code,
         targetLanguages: batchTargetLangs,
         items: inputItems,
+        customPrompt: batchCustomPrompt,
         gatewayUrl: resolvedGw,
         languagePrefix,
         token,
@@ -761,6 +824,50 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                         </Select>
                       </FormControl>
                     </Grid>
+
+                    <Grid size={{ xs: 12 }}>
+                      <TextField
+                        size="small"
+                        fullWidth
+                        multiline
+                        minRows={2}
+                        label={mt(
+                          'sb_trans_batch_custom_prompt',
+                          'پرامت دلخواه هوش مصنوعی (اختیاری)',
+                          'Custom AI Prompt (Optional)'
+                        )}
+                        placeholder={mt(
+                          'sb_trans_batch_custom_prompt_hint',
+                          'مثال: این یک نام خاص است؛ به جای ترجمه معنایی، فقط معادل آوایی آن را به خط/الفبای زبان مقصد بنویس (مثلاً کوروش ← Kouroush و نه Cyrus)',
+                          'e.g., Proper noun rule: transliterate phonetically instead of translating meaning (e.g. Kouroush instead of Cyrus).'
+                        )}
+                        value={batchCustomPrompt}
+                        onChange={(e) => setBatchCustomPrompt(e.target.value)}
+                      />
+                      <Stack direction="row" spacing={0.75} sx={{ mt: 0.75, flexWrap: 'wrap', gap: 0.75 }}>
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          color="info"
+                          clickable
+                          label="حالت معادل‌نویسی نام‌های خاص (بدون ترجمه اسم)"
+                          onClick={() =>
+                            setBatchCustomPrompt(
+                              'Proper names / nouns rule: DO NOT translate the semantic meaning of personal, historical, or proper names. Only write their phonetic transliteration in the target language script (for example, write "Kouroush" instead of "Cyrus").'
+                            )
+                          }
+                        />
+                        {batchCustomPrompt && (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            clickable
+                            label="پاک کردن پرامت"
+                            onClick={() => setBatchCustomPrompt('')}
+                          />
+                        )}
+                      </Stack>
+                    </Grid>
                   </Grid>
 
                   <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
@@ -814,8 +921,8 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
 
                   {batchRunning && <LinearProgress variant="determinate" value={batchProgress} />}
                   {batchWarnings.length > 0 && (
-                    <Alert severity="warning">
-                      {batchWarnings.slice(0, 4).map((w, idx) => (
+                    <Alert severity="warning" sx={{ maxHeight: 140, overflow: 'auto' }}>
+                      {batchWarnings.map((w, idx) => (
                         <div key={idx}>{w}</div>
                       ))}
                     </Alert>
@@ -828,76 +935,141 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
 
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 5 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700 }}>
-              {t('translations_existing')} ({translations.length})
-            </Typography>
-            {translations.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">
-                {t('translations_empty')}
-              </Typography>
-            ) : (
-              <List
-                dense
-                sx={{
-                  maxHeight: 340,
-                  overflow: 'auto',
-                  border: (th) => `1px solid ${th.palette.divider}`,
-                  borderRadius: 2,
-                }}
-              >
-                {translations.map((item) => {
-                  const code = normalizeLanguageCode(item.languageCode, '');
-                  return (
-                    <ListItemButton
-                      key={item.translationID || code}
-                      selected={code === activeLang}
-                      onClick={() => {
-                        setSelectedLang(code);
-                        if (!effectiveShowAll && !isControlledShowAll) {
-                          setInternalShowAll(true);
-                          onShowAllLanguagesChange?.(true);
-                        }
-                      }}
-                    >
-                      <ListItemText
-                        primary={
-                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                            <LanguageFlag
-                              languageCode={code}
-                              iranFlagSrc={iranFlagSrc}
-                              width={20}
-                              height={15}
-                            />
-                            <Chip size="small" label={code.toUpperCase()} color="primary" />
-                            <Typography
-                              variant="body2"
-                              sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}
-                            >
-                              {item.title || '—'}
-                            </Typography>
-                          </Stack>
-                        }
-                        secondary={item.description || ''}
-                      />
-                      {onDeleteTranslation && item.translationID && (
-                        <Tooltip title={t('common_delete')}>
-                          <IconButton
-                            size="small"
-                            color="error"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteTranslation(item.translationID);
-                            }}
-                          >
-                            <DeleteOutlineRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                    </ListItemButton>
-                  );
-                })}
-              </List>
-            )}
+            <Stack spacing={1.25}>
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  {t('translations_existing')} ({filteredExistingTranslations.length}
+                  {filteredExistingTranslations.length !== translations.length
+                    ? ` / ${translations.length}`
+                    : ''}
+                  )
+                </Typography>
+              </Stack>
+
+              {translations.length > 0 && (
+                <TextField
+                  size="small"
+                  fullWidth
+                  value={existingSearch}
+                  onChange={(e) => {
+                    setExistingSearch(e.target.value);
+                    setExistingPage(0);
+                  }}
+                  placeholder={mt(
+                    'sb_trans_existing_search',
+                    'جستجوی زبان ثبت‌شده (کد، نام زبان، عنوان...)...',
+                    'Search registered translations (code, language, title)...'
+                  )}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchRoundedIcon fontSize="small" />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+              )}
+
+              {translations.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  {t('translations_empty')}
+                </Typography>
+              ) : filteredExistingTranslations.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  {mt(
+                    'sb_trans_existing_search_empty',
+                    'ترجمه‌ای مطابق جستجوی شما یافت نشد.',
+                    'No registered translations match your search.'
+                  )}
+                </Typography>
+              ) : (
+                <>
+                  <List
+                    dense
+                    sx={{
+                      maxHeight: 340,
+                      overflow: 'auto',
+                      border: (th) => `1px solid ${th.palette.divider}`,
+                      borderRadius: 2,
+                    }}
+                  >
+                    {pagedExistingTranslations.map((item) => {
+                      const code = normalizeLanguageCode(item.languageCode, '');
+                      const langMeta = langMetaMap.get(code);
+                      return (
+                        <ListItemButton
+                          key={item.translationID || code}
+                          selected={code === activeLang}
+                          onClick={() => {
+                            setSelectedLang(code);
+                            if (!effectiveShowAll && !isControlledShowAll) {
+                              setInternalShowAll(true);
+                              onShowAllLanguagesChange?.(true);
+                            }
+                          }}
+                        >
+                          <ListItemText
+                            primary={
+                              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                                <LanguageFlag
+                                  languageCode={code}
+                                  iranFlagSrc={iranFlagSrc}
+                                  width={20}
+                                  height={15}
+                                />
+                                <Chip size="small" label={code.toUpperCase()} color="primary" />
+                                {langMeta?.nativeName && (
+                                  <Typography variant="caption" color="text.secondary">
+                                    {langMeta.nativeName}
+                                  </Typography>
+                                )}
+                                <Typography
+                                  variant="body2"
+                                  sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}
+                                >
+                                  {item.title || '—'}
+                                </Typography>
+                              </Stack>
+                            }
+                            secondary={item.description || ''}
+                          />
+                          {onDeleteTranslation && item.translationID && (
+                            <Tooltip title={t('common_delete')}>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteTranslation(item.translationID);
+                                }}
+                              >
+                                <DeleteOutlineRoundedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </ListItemButton>
+                      );
+                    })}
+                  </List>
+                  <SayyehBanPagination
+                    totalCount={filteredExistingTranslations.length}
+                    page={existingPage}
+                    zeroBased
+                    pageSize={existingPageSize}
+                    pageSizeOptions={[5, 10, 20, 50]}
+                    onPageChange={(nextPage) => setExistingPage(nextPage)}
+                    onPageSizeChange={(nextSize) => {
+                      setExistingPageSize(nextSize);
+                      setExistingPage(0);
+                    }}
+                    languageCode={currentUiLang}
+                    maxVisibleButtons={3}
+                  />
+                </>
+              )}
+            </Stack>
           </Grid>
 
           <Grid size={{ xs: 12, md: 7 }}>
