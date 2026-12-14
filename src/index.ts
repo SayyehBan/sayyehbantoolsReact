@@ -296,6 +296,13 @@ export {
   isStrictMissingI18nMode,
   type SqlI18nextBackendOptions,
 } from './i18n/sqlI18next';
+export {
+  fixUtf8Mojibake,
+  resolveBackendMessage,
+  detectActiveUiLanguage,
+  type ResolveBackendMessageOptions,
+  type BackendMessageMappingRule,
+} from './i18n/backendMessageLocalizer';
 
 // Direct multi-provider AI translation client (Gemini, ChatGPT, Grok, DeepSeek, Custom)
 export {

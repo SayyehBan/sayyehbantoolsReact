@@ -248,7 +248,7 @@ export function createSqlI18nextBackendConfig(opts: SqlI18nextBackendOptions) {
       }
 
       try {
-        const res = await fetch(url, { headers: { Accept: 'application/json' } });
+        const res = await fetch(url, { cache: 'no-cache', headers: { Accept: 'application/json' } });
         if (res.ok) {
           const remoteJson = (await res.json()) as Record<string, string>;
           const merged =

@@ -62,6 +62,7 @@ import { SayyehBanSelect } from './SayyehBanSelect';
 import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
+import { resolveBackendMessage } from '../i18n/backendMessageLocalizer';
 
 export interface AuditActivityHistoryProps {
   /** Base URL for the backend service hosting AuditLogs endpoints (e.g. Language API base URL). */
@@ -230,11 +231,14 @@ export const AuditActivityHistory: React.FC<AuditActivityHistoryProps> = ({
         approvedBy: actorUserName || undefined,
         approvalNote: approvalNote.trim() || undefined,
       });
+      const fallbackText = approvalTarget.approve
+        ? mt('sb_audit_approved_ok', 'سابقه با موفقیت تأیید شد.', 'Audit record approved.')
+        : mt('sb_audit_rejected_ok', 'سابقه رد شد.', 'Audit record rejected.');
       successMessage(
-        res?.message?.message ||
-          (approvalTarget.approve
-            ? mt('sb_audit_approved_ok', 'سابقه با موفقیت تأیید شد.', 'Audit record approved.')
-            : mt('sb_audit_rejected_ok', 'سابقه رد شد.', 'Audit record rejected.'))
+        resolveBackendMessage(res?.message?.message, {
+          languageCode: lang,
+          fallback: fallbackText,
+        }) || fallbackText
       );
       if (res?.data) {
         onApprovalChanged?.(res.data);

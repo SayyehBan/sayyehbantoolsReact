@@ -61,6 +61,7 @@ import { SayyehBanSelect } from './SayyehBanSelect';
 import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
+import { resolveBackendMessage } from '../i18n/backendMessageLocalizer';
 
 export interface HistoryTableOption {
   value: string;
@@ -219,11 +220,14 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
         approvedBy: actorUserName || undefined,
         approvalNote: approvalNote.trim() || undefined,
       });
+      const fallbackText = approvalTarget.approve
+        ? mt('sb_audit_approved_ok', 'سابقه با موفقیت تأیید شد.', 'History record approved.')
+        : mt('sb_audit_rejected_ok', 'سابقه رد شد.', 'History record rejected.');
       successMessage(
-        res?.message?.message ||
-          (approvalTarget.approve
-            ? mt('sb_audit_approved_ok', 'سابقه با موفقیت تأیید شد.', 'History record approved.')
-            : mt('sb_audit_rejected_ok', 'سابقه رد شد.', 'History record rejected.'))
+        resolveBackendMessage(res?.message?.message, {
+          languageCode: lang,
+          fallback: fallbackText,
+        }) || fallbackText
       );
       setApprovalTarget(null);
       await loadData();

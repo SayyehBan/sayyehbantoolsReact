@@ -17,23 +17,43 @@ export function getSerilogLevelColor(level: string | null | undefined): MuiChipC
   return 'default';
 }
 
-export function extractApiErrorMessage(err: any, networkFallback = 'Network error'): string {
+import { resolveBackendMessage } from '../i18n/backendMessageLocalizer';
+
+export function extractApiErrorMessage(
+  err: any,
+  networkFallback = 'Network error',
+  t?: (key: string, vars?: Record<string, string | number>) => string,
+  languageCode?: string
+): string {
   const data = err?.data;
   if (Array.isArray(data) && data.length > 0) {
     const msgs = data
       .map((item) => item?.message || item?.Message)
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((m) => resolveBackendMessage(m, { t, languageCode, fallback: networkFallback }));
     if (msgs.length > 0) return msgs.join(' | ');
   }
   if (typeof data === 'string' && data.trim()) {
-    return data.trim();
+    return resolveBackendMessage(data.trim(), { t, languageCode, fallback: networkFallback });
   }
   if (data && typeof data === 'object') {
-    if (data.message || data.Message) return data.message || data.Message;
-    if (data.title) return data.title;
+    if (data.message || data.Message) {
+      return resolveBackendMessage(data.message || data.Message, {
+        t,
+        languageCode,
+        fallback: networkFallback,
+      });
+    }
+    if (data.title) {
+      return resolveBackendMessage(data.title, { t, languageCode, fallback: networkFallback });
+    }
   }
   if (err?.status === 'FETCH_ERROR' || err?.status === 'TIMEOUT_ERROR') {
     return networkFallback;
   }
-  return err?.message || err?.error || networkFallback;
+  return resolveBackendMessage(err?.message || err?.error || networkFallback, {
+    t,
+    languageCode,
+    fallback: networkFallback,
+  });
 }
