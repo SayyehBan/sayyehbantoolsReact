@@ -213,7 +213,14 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         );
       }
     } catch (err: any) {
-      errorMessage(err?.message || 'خطا در دریافت کلیدها از LanguageDB');
+      errorMessage(
+        err?.message ||
+          mt(
+            'ai_agent_err_fetch_keys',
+            'خطا در دریافت کلیدها از LanguageDB',
+            'Failed to load keys from LanguageDB'
+          )
+      );
     } finally {
       setLoadingRemoteItems(false);
     }
@@ -241,6 +248,8 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         gatewayUrl,
         languagePrefix,
         token,
+        uiLanguage: normalizedActiveLang,
+        localize: mt,
       });
       setOllamaInfo(info);
       if (info.available && info.models.length > 0) {
@@ -281,8 +290,10 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   const [inputMode, setInputMode] = useState<number>(() => (effectiveItems.length > 0 ? 0 : 1));
   const [itemSearch, setItemSearch] = useState('');
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-  const [manualText, setManualText] = useState(
-    'welcome_msg=خوش آمدید {{name}}\nsave_changes=ذخیره تغییرات'
+  const [manualText, setManualText] = useState(() =>
+    normalizedActiveLang === 'fa'
+      ? 'welcome_msg=خوش آمدید {{name}}\nsave_changes=ذخیره تغییرات'
+      : 'welcome_msg=Welcome {{name}}\nsave_changes=Save changes'
   );
 
   // Results & progress
@@ -376,7 +387,13 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   const handleSaveProfile = () => {
     const preset = AI_PROVIDER_PRESETS[editingProfile.providerType] || AI_PROVIDER_PRESETS.gemini;
     if (preset.requiresApiKey !== false && !editingProfile.apiKey.trim()) {
-      errorMessage('وارد کردن API Key یا Token الزامی است.');
+      errorMessage(
+        mt(
+          'ai_agent_err_api_key_required',
+          'کلید API یا توکن اتصال هوش مصنوعی وارد نشده است.',
+          'API key or token for the AI connection is required.'
+        )
+      );
       return;
     }
     const clean: AiAgentProfile = {
@@ -398,7 +415,13 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     persistProfiles(next);
     setSelectedProfileId(clean.id);
     setShowAccountPanel(false);
-    successMessage('اکانت هوش مصنوعی با موفقیت در مرورگر شما ذخیره شد.');
+    successMessage(
+      mt(
+        'ai_agent_profile_saved',
+        'اکانت هوش مصنوعی با موفقیت در مرورگر شما ذخیره شد.',
+        'AI account saved successfully in your browser.'
+      )
+    );
   };
 
   const handleDeleteProfile = (id: string) => {
@@ -411,7 +434,12 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
   const handleTestProfile = async (prof: AiAgentProfile) => {
     setTestingConn(true);
-    const res = await testAiConnection(prof, fetch, { gatewayUrl, languagePrefix, token });
+    const res = await testAiConnection(
+      prof,
+      fetch,
+      { gatewayUrl, languagePrefix, token },
+      { uiLanguage: normalizedActiveLang, localize: mt }
+    );
     setTestingConn(false);
 
     const updated = profiles.map((p) =>
@@ -467,17 +495,35 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
     if (!profileToUse || (activePreset?.requiresApiKey !== false && !profileToUse.apiKey.trim())) {
       setShowAccountPanel(true);
-      warningMessage('ابتدا یکی از سرویس‌های هوش مصنوعی (Gemini / ChatGPT / Grok / DeepSeek / Ollama) را متصل کنید.');
+      warningMessage(
+        mt(
+          'ai_agent_warn_connect_provider',
+          'ابتدا یکی از سرویس‌های هوش مصنوعی (Gemini / ChatGPT / Grok / DeepSeek / Ollama) را متصل کنید.',
+          'First connect one of the AI providers (Gemini / ChatGPT / Grok / DeepSeek / Ollama).'
+        )
+      );
       return;
     }
 
     const inputItems = buildInputItems();
     if (inputItems.length === 0) {
-      warningMessage('حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.');
+      warningMessage(
+        mt(
+          'ai_agent_err_select_items',
+          'حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.',
+          'Please select or enter at least one item to translate.'
+        )
+      );
       return;
     }
     if (targetLangs.length === 0) {
-      warningMessage('حداقل یک زبان مقصد انتخاب کنید.');
+      warningMessage(
+        mt(
+          'sb_trans_err_select_targets',
+          'حداقل یک زبان خروجی انتخاب کنید.',
+          'Please select at least one target language.'
+        )
+      );
       return;
     }
 
@@ -494,6 +540,8 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         gatewayUrl,
         languagePrefix,
         token,
+        uiLanguage: normalizedActiveLang,
+        localize: mt,
         onProgress: ({ completedSteps, totalSteps }) => {
           setProgressPct(Math.round((completedSteps / Math.max(1, totalSteps)) * 100));
         },
@@ -501,12 +549,35 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
       setResults(out.entries);
       setWarnings(out.warnings);
       if (out.entries.length > 0) {
-        successMessage(`${out.entries.length} ترجمه مستقیم توسط ${AI_PROVIDER_PRESETS[out.providerType].shortLabel} آماده شد.`);
+        successMessage(
+          mt(
+            'ai_agent_translate_ready',
+            '{{count}} ترجمه مستقیم توسط {{provider}} آماده شد.',
+            '{{count}} direct translation(s) prepared by {{provider}}.',
+            {
+              count: out.entries.length,
+              provider: AI_PROVIDER_PRESETS[out.providerType].shortLabel,
+            }
+          )
+        );
       } else {
-        warningMessage('هیچ ترجمه‌ای تولید نشد. جزئیات هشدارها را بررسی کنید.');
+        warningMessage(
+          mt(
+            'ai_agent_warn_no_translations',
+            'هیچ ترجمه‌ای تولید نشد. جزئیات هشدارها را بررسی کنید.',
+            'No translations were produced. Check the warning details.'
+          )
+        );
       }
     } catch (err: any) {
-      errorMessage(err?.message || 'خطا در ترجمه مستقیم هوش مصنوعی.');
+      errorMessage(
+        err?.message ||
+          mt(
+            'ai_agent_err_translate_failed',
+            'خطا در ترجمه مستقیم هوش مصنوعی.',
+            'Direct AI translation failed.'
+          )
+      );
     } finally {
       setTranslating(false);
     }
@@ -552,11 +623,23 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   const handlePrepareManualRows = () => {
     const inputItems = buildInputItems();
     if (inputItems.length === 0) {
-      warningMessage('حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.');
+      warningMessage(
+        mt(
+          'ai_agent_err_select_items',
+          'حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.',
+          'Please select or enter at least one item to translate.'
+        )
+      );
       return;
     }
     if (targetLangs.length === 0) {
-      warningMessage('حداقل یک زبان مقصد انتخاب کنید.');
+      warningMessage(
+        mt(
+          'sb_trans_err_select_targets',
+          'حداقل یک زبان خروجی انتخاب کنید.',
+          'Please select at least one target language.'
+        )
+      );
       return;
     }
     const generated: AiTranslatedEntryResult[] = [];
@@ -584,8 +667,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     successMessage(
       mt(
         'ai_agent_manual_ready',
-        `جدول ترجمه دستی برای ${generated.length} مورد آماده شد؛ متن ترجمه‌ها را وارد و ذخیره کنید.`,
-        `Prepared manual translation grid (${generated.length} rows); enter translations and save.`
+        'جدول ترجمه دستی برای {{count}} مورد آماده شد؛ متن ترجمه‌ها را وارد و ذخیره کنید.',
+        'Prepared manual translation grid ({{count}} rows); enter translations and save.',
+        { count: generated.length }
       )
     );
   };
@@ -605,7 +689,13 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     if (!onSaveTranslations && !gatewayUrl) {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(JSON.stringify(results, null, 2));
-        successMessage('خروجی ترجمه‌ها در کلیپ‌بورد کپی شد (ذخیره‌ساز سفارشی برای این صفحه تعریف نشده است).');
+        successMessage(
+          mt(
+            'ai_agent_copied_clipboard',
+            'خروجی ترجمه‌ها در کلیپ‌بورد کپی شد (ذخیره‌ساز سفارشی برای این صفحه تعریف نشده است).',
+            'Translations copied to clipboard (no custom save handler configured for this page).'
+          )
+        );
       }
       return;
     }
@@ -621,13 +711,36 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             token,
             entries: results,
             context: ctxPayload,
+            uiLanguage: normalizedActiveLang,
+            localize: mt,
           });
-      const msg =
-        (resp && typeof resp === 'object' && resp.message) ||
-        `همه ${results.length} ترجمه با موفقیت به‌صورت یک‌جا ذخیره شدند (${saveAsApproved ? 'تأییدشده' : 'در انتظار تأیید'}).`;
-      successMessage(msg);
+      const fallbackSavedMsg = saveAsApproved
+        ? mt(
+            'ai_agent_saved_all_approved',
+            'همه {{count}} ترجمه با موفقیت به‌صورت یک‌جا ذخیره شدند (تأییدشده).',
+            'All {{count}} translation(s) saved successfully (Approved).',
+            { count: results.length }
+          )
+        : mt(
+            'ai_agent_saved_all_pending',
+            'همه {{count}} ترجمه با موفقیت به‌صورت یک‌جا ذخیره شدند (در انتظار تأیید).',
+            'All {{count}} translation(s) saved successfully (Pending Approval).',
+            { count: results.length }
+          );
+      const rawServerMsg = resp && typeof resp === 'object' ? resp.message : '';
+      const serverMsgUsable =
+        rawServerMsg &&
+        (normalizedActiveLang === 'fa' || !/[\u0600-\u06FF]/.test(rawServerMsg));
+      successMessage(serverMsgUsable ? rawServerMsg : fallbackSavedMsg);
     } catch (err: any) {
-      errorMessage(err?.message || 'خطا در ذخیره یک‌جای ترجمه‌ها.');
+      errorMessage(
+        err?.message ||
+          mt(
+            'ai_agent_err_save_all',
+            'خطا در ذخیره یک‌جای ترجمه‌ها.',
+            'Failed to save translations in bulk.'
+          )
+      );
     } finally {
       setSavingAll(false);
     }
@@ -645,14 +758,23 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
             <KeyRoundedIcon color="primary" fontSize="small" />
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              اتصال مستقیم (آنلاین یا آفلاین Ollama):
+              {mt(
+                'ai_agent_direct_connection_label',
+                'اتصال مستقیم (آنلاین یا آفلاین Ollama):',
+                'Direct Connection (Online or Offline Ollama):'
+              )}
             </Typography>
             {ollamaInfo?.available && (
               <Chip
                 size="small"
                 color="success"
                 variant="outlined"
-                label={`Ollama آماده (${ollamaInfo.models.length} مدل)`}
+                label={mt(
+                  'sb_trans_ollama_online',
+                  'Ollama آفلاین آماده است ({{count}} مدل)',
+                  'Offline Ollama Ready ({{count}} models)',
+                  { count: ollamaInfo.models.length }
+                )}
                 onClick={() => {
                   const existingOllama = profiles.find((p) => p.providerType === 'ollama');
                   if (existingOllama) {
@@ -679,7 +801,15 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 </Select>
               </FormControl>
             ) : (
-              <Chip size="small" color="warning" label="هنوز اکانتی متصل نشده است" />
+              <Chip
+                size="small"
+                color="warning"
+                label={mt(
+                  'ai_agent_no_account_connected',
+                  'هنوز اکانتی متصل نشده است',
+                  'No account connected yet'
+                )}
+              />
             )}
           </Stack>
 
@@ -692,7 +822,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 onClick={() => handleTestProfile(activeProfile)}
                 disabled={testingConn}
               >
-                تست اتصال
+                {mt('ai_provider_test', 'تست اتصال', 'Test Connection')}
               </Button>
             )}
             <Button
@@ -701,7 +831,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
               startIcon={profiles.length === 0 ? <AddRoundedIcon /> : <SettingsRoundedIcon />}
               onClick={() => setShowAccountPanel((s) => !s)}
             >
-              {showAccountPanel ? 'بستن تنظیمات اکانت' : 'مدیریت / افزودن اکانت'}
+              {showAccountPanel
+                ? mt('ai_agent_close_account_settings', 'بستن تنظیمات اکانت', 'Close Account Settings')
+                : mt('ai_agent_manage_add_account', 'مدیریت / افزودن اکانت', 'Manage / Add Account')}
             </Button>
           </Stack>
         </Stack>
@@ -715,7 +847,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   key={pt}
                   clickable
                   color={editingProfile.providerType === pt ? 'primary' : 'default'}
-                  label={AI_PROVIDER_PRESETS[pt].label}
+                  label={
+                    pt === 'ollama'
+                      ? mt('ai_agent_provider_ollama', 'Ollama (آفلاین / محلی)', 'Ollama (Offline / Local)')
+                      : AI_PROVIDER_PRESETS[pt].label
+                  }
                   onClick={() => handleApplyPreset(pt)}
                 />
               ))}
@@ -726,7 +862,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 <TextField
                   size="small"
                   fullWidth
-                  label="برچسب اکانت / ایمیل (اختیاری)"
+                  label={mt(
+                    'ai_provider_account',
+                    'برچسب حساب / ایمیل (اختیاری)',
+                    'Account Label / Email (optional)'
+                  )}
                   value={editingProfile.accountLabel || ''}
                   onChange={(e) => setEditingProfile((f) => ({ ...f, accountLabel: e.target.value }))}
                 />
@@ -735,7 +875,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 <TextField
                   size="small"
                   fullWidth
-                  label="مدل (مثلاً gemini-3-flash-preview, grok-3-mini)"
+                  label={mt(
+                    'ai_agent_model_field',
+                    'مدل (مثلاً gemini-3-flash-preview, grok-3-mini)',
+                    'Model (e.g., gemini-3-flash-preview, grok-3-mini)'
+                  )}
                   value={editingProfile.modelName}
                   onChange={(e) => setEditingProfile((f) => ({ ...f, modelName: e.target.value }))}
                 />
@@ -748,7 +892,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   disabled={AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey === false}
                   label={
                     AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey === false
-                      ? 'کلید API (برای Ollama نیازی نیست)'
+                      ? mt(
+                          'ai_agent_ollama_key_hint',
+                          'کلید API (برای Ollama نیازی نیست)',
+                          'API Key (Not required for Ollama)'
+                        )
                       : `API Key / Token (${AI_PROVIDER_PRESETS[editingProfile.providerType].keyHint})`
                   }
                   value={editingProfile.apiKey}
@@ -768,7 +916,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
             <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
               <Typography variant="caption" color="text.secondary">
-                مدل‌های پیشنهادی:
+                {mt('ai_agent_suggested_models', 'مدل‌های پیشنهادی:', 'Suggested Models:')}
               </Typography>
               {Array.from(
                 new Set([
@@ -795,7 +943,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   disabled={checkingOllama}
                   onClick={() => probeOllama(editingProfile.baseUrl)}
                 >
-                  {checkingOllama ? 'در حال بررسی Ollama...' : 'اسکن مدل‌های Ollama'}
+                  {checkingOllama
+                    ? mt('ai_agent_checking_ollama', 'در حال بررسی Ollama...', 'Checking Ollama...')
+                    : mt('ai_agent_scan_ollama_models', 'اسکن مدل‌های Ollama', 'Scan Ollama Models')}
                 </Button>
               )}
             </Stack>
@@ -807,7 +957,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                 startIcon={<SaveRoundedIcon />}
                 onClick={handleSaveProfile}
               >
-                ذخیره اکانت در مرورگر
+                {mt('ai_agent_save_account_browser', 'ذخیره اکانت در مرورگر', 'Save Account in Browser')}
               </Button>
               <Button
                 size="small"
@@ -820,7 +970,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                     !editingProfile.apiKey.trim())
                 }
               >
-                تست مستقیم
+                {mt('ai_agent_direct_test_btn', 'تست مستقیم', 'Direct Test')}
               </Button>
               {profiles.map((p) => (
                 <Chip
@@ -852,7 +1002,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             extraLocalizedLanguages={extraLocalizedLanguages}
             iranFlagSrc={iranFlagSrc}
             languageCode={normalizedActiveLang}
-            label="زبان مبدأ پیش‌فرض (زبان فعلی)"
+            label={mt(
+              'ai_agent_source_lang_label',
+              'زبان مبدأ پیش‌فرض (زبان فعلی)',
+              'Default Source Language (Current)'
+            )}
             showFilterToggle={false}
             showAllLanguages
             required
@@ -869,10 +1023,24 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         <Grid size={{ xs: 12, md: 8 }}>
           <Stack spacing={1}>
             <FormControl size="small" fullWidth>
-              <InputLabel>زبان‌های مقصد (کدهای زبان موجود)</InputLabel>
+              <InputLabel>
+                {mt(
+                  'ai_agent_target_langs_label',
+                  'زبان‌های مقصد (کدهای زبان موجود)',
+                  'Target Languages (Available Codes)'
+                )}
+              </InputLabel>
               <Select
                 multiple
-                input={<OutlinedInput label="زبان‌های مقصد (کدهای زبان موجود)" />}
+                input={
+                  <OutlinedInput
+                    label={mt(
+                      'ai_agent_target_langs_label',
+                      'زبان‌های مقصد (کدهای زبان موجود)',
+                      'Target Languages (Available Codes)'
+                    )}
+                  />
+                }
                 value={targetLangs}
                 onChange={(e) =>
                   setTargetLangs(
@@ -900,7 +1068,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   <TextField
                     size="small"
                     fullWidth
-                    placeholder="جستجوی کد یا نام زبان..."
+                    placeholder={mt(
+                      'sb_trans_search_placeholder',
+                      'جستجوی کد یا نام زبان...',
+                      'Search language code or name...'
+                    )}
                     value={langSearch}
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
@@ -940,7 +1112,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   )
                 }
               >
-                ۱۰ زبان پرتکرار
+                {mt('ai_agent_top10_langs', '۱۰ زبان پرتکرار', 'Top 10 Languages')}
               </Button>
               <Button
                 size="small"
@@ -953,10 +1125,15 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   )
                 }
               >
-                همه زبان‌های موجود ({Math.max(0, resolvedLanguages.length - 1)})
+                {mt(
+                  'ai_agent_all_available_langs',
+                  'همه زبان‌های موجود ({{count}})',
+                  'All Available Languages ({{count}})',
+                  { count: Math.max(0, resolvedLanguages.length - 1) }
+                )}
               </Button>
               <Button size="small" color="inherit" onClick={() => setTargetLangs([])}>
-                پاک کردن انتخاب
+                {mt('sb_trans_clear_selection', 'پاک کردن انتخاب', 'Clear Selection')}
               </Button>
             </Stack>
           </Stack>
@@ -968,7 +1145,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 1.5 }}>
           <Tabs value={inputMode} onChange={(_e, v) => setInputMode(v)}>
             <Tab
-              label={mt('ai_agent_tab_items', `انتخاب از آیتم‌های صفحه (${effectiveItems.length})`, `Select Items (${effectiveItems.length})`)}
+              label={`${mt('ai_agent_tab_items', 'انتخاب از آیتم‌های صفحه', 'Select Items')} (${effectiveItems.length})`}
               disabled={effectiveItems.length === 0}
             />
             <Tab label={mt('ai_agent_tab_manual', 'متن آزاد (تکی یا چندخطی key=text)', 'Free Text (key=text)')} />
@@ -1006,7 +1183,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             >
               <TextField
                 size="small"
-                placeholder="جستجو در کلیدها یا متن مبدأ..."
+                placeholder={mt(
+                  'ai_agent_search_items_placeholder',
+                  'جستجو در کلیدها یا متن مبدأ...',
+                  'Search keys or source text...'
+                )}
                 value={itemSearch}
                 onChange={(e) => setItemSearch(e.target.value)}
                 sx={{ minWidth: 260 }}
@@ -1017,10 +1198,10 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   variant="outlined"
                   onClick={() => setSelectedKeys(filteredItems.map((i) => i.key))}
                 >
-                  انتخاب همه ({filteredItems.length})
+                  {`${mt('ai_agent_select_all_items', 'انتخاب همه', 'Select All')} (${filteredItems.length})`}
                 </Button>
                 <Button size="small" color="inherit" onClick={() => setSelectedKeys([])}>
-                  لغو انتخاب ({selectedKeys.length})
+                  {`${mt('ai_agent_clear_selected_items', 'لغو انتخاب', 'Deselect All')} (${selectedKeys.length})`}
                 </Button>
               </Stack>
             </Stack>
@@ -1044,8 +1225,17 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                         }
                       />
                     </TableCell>
-                    <TableCell>کلید / عنوان</TableCell>
-                    <TableCell>متن پیش‌فرض ({sourceLang})</TableCell>
+                    <TableCell>
+                      {mt('ai_agent_col_key_title', 'کلید / عنوان', 'Key / Title')}
+                    </TableCell>
+                    <TableCell>
+                      {mt(
+                        'ai_agent_col_default_text',
+                        'متن پیش‌فرض ({{lang}})',
+                        'Default Text ({{lang}})',
+                        { lang: sourceLang }
+                      )}
+                    </TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -1083,7 +1273,12 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             fullWidth
             multiline
             minRows={3}
-            label={`متن مبدأ (${sourceLang}) — تک‌خط یا چند خط به شکل key=متن (بدون پرامت هم خودکار تشخیص می‌دهد)`}
+            label={mt(
+              'ai_agent_manual_text_label',
+              'متن مبدأ ({{lang}}) — تک‌خط یا چند خط به شکل key=متن (بدون پرامت هم خودکار تشخیص می‌دهد)',
+              'Source Text ({{lang}}) — single line or multi-line key=text (auto-detected even without prompt)',
+              { lang: sourceLang }
+            )}
             value={manualText}
             onChange={(e) => setManualText(e.target.value)}
           />
@@ -1097,8 +1292,16 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
           fullWidth
           multiline
           minRows={2}
-          label="پرامت دلخواه (اختیاری)"
-          placeholder="اگر خالی بگذارید، Agent به‌صورت خودکار متن زبان مبدأ را با حفظ {{پارامترها}} ترجمه می‌کند؛ یا مثلاً بنویسید: این یک نام خاص است و فقط معادل آوایی آن را بنویس (کوروش ← Kouroush و نه Cyrus)"
+          label={mt(
+            'sb_trans_batch_custom_prompt',
+            'پرامت دلخواه هوش مصنوعی (اختیاری)',
+            'Custom AI Prompt (Optional)'
+          )}
+          placeholder={mt(
+            'ai_agent_custom_prompt_placeholder',
+            'اگر خالی بگذارید، Agent به‌صورت خودکار متن زبان مبدأ را با حفظ {{پارامترها}} ترجمه می‌کند؛ یا مثلاً بنویسید: این یک نام خاص است و فقط معادل آوایی آن را بنویس (کوروش ← Kouroush و نه Cyrus)',
+            'Leave empty to auto-translate the source text while preserving {{placeholders}}; or specify instructions such as: This is a proper noun, transliterate phonetically (e.g. Kouroush instead of Cyrus).'
+          )}
           value={customPrompt}
           onChange={(e) => setCustomPrompt(e.target.value)}
         />
@@ -1108,7 +1311,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             variant="outlined"
             color="info"
             clickable
-            label="حالت معادل‌نویسی نام‌های خاص (بدون ترجمه اسم)"
+            label={mt(
+              'sb_trans_proper_noun_chip',
+              'حالت معادل‌نویسی نام‌های خاص (بدون ترجمه اسم)',
+              'Proper noun transliteration mode (no semantic translation)'
+            )}
             onClick={() =>
               setCustomPrompt(
                 'Proper names / nouns rule: DO NOT translate the semantic meaning of personal, historical, or proper names. Only write their phonetic transliteration in the target language script (for example, write "Kouroush" instead of "Cyrus").'
@@ -1120,7 +1327,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
               size="small"
               variant="outlined"
               clickable
-              label="پاک کردن پرامت"
+              label={mt('sb_trans_clear_prompt', 'پاک کردن پرامت', 'Clear Prompt')}
               onClick={() => setCustomPrompt('')}
             />
           )}
@@ -1169,7 +1376,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
           onClick={handleTranslate}
           disabled={translating}
         >
-          {translating ? 'در حال ترجمه مستقیم...' : 'شروع ترجمه هوشمند'}
+          {translating
+            ? mt('ai_agent_translating_btn', 'در حال ترجمه مستقیم...', 'Translating directly...')
+            : mt('ai_agent_start_translate_btn', 'شروع ترجمه هوشمند', 'Start Smart Translation')}
         </Button>
 
         <Button
@@ -1193,8 +1402,8 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             disabled={savingAll}
           >
             {savingAll
-              ? 'در حال ذخیره یک‌جا...'
-              : `ذخیره یک‌جا برحسب کدهای زبان (${results.length})`}
+              ? mt('ai_agent_saving_all_btn', 'در حال ذخیره یک‌جا...', 'Saving all...')
+              : `${mt('ai_agent_save_all_by_lang', 'ذخیره یک‌جا برحسب کدهای زبان', 'Save All by Language')} (${results.length})`}
           </Button>
         )}
       </Stack>
@@ -1238,11 +1447,26 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>
-                  <TableCell>کلید</TableCell>
-                  <TableCell>زبان</TableCell>
-                  <TableCell>متن مبدأ ({sourceLang})</TableCell>
-                  <TableCell>ترجمه تولیدشده (قابل ویرایش)</TableCell>
-                  <TableCell align="center">پارامترها</TableCell>
+                  <TableCell>{mt('ai_agent_col_key', 'کلید', 'Key')}</TableCell>
+                  <TableCell>{mt('ai_agent_col_language', 'زبان', 'Language')}</TableCell>
+                  <TableCell>
+                    {mt(
+                      'ai_agent_col_source_text',
+                      'متن مبدأ ({{lang}})',
+                      'Source Text ({{lang}})',
+                      { lang: sourceLang }
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {mt(
+                      'ai_agent_col_translated_editable',
+                      'ترجمه تولیدشده (قابل ویرایش)',
+                      'Generated Translation (Editable)'
+                    )}
+                  </TableCell>
+                  <TableCell align="center">
+                    {mt('missing_col_params', 'پارامترها', 'Parameters')}
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -1280,7 +1504,11 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                         size="small"
                         icon={row.placeholderValid ? <CheckCircleRoundedIcon /> : <WarningAmberRoundedIcon />}
                         color={row.placeholderValid ? 'success' : 'error'}
-                        label={row.placeholderValid ? 'سالم' : 'ناقص'}
+                        label={
+                          row.placeholderValid
+                            ? mt('ai_agent_param_valid', 'سالم', 'Valid')
+                            : mt('ai_agent_param_missing', 'ناقص', 'Missing')
+                        }
                       />
                     </TableCell>
                   </TableRow>
@@ -1357,7 +1585,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
         </DialogTitle>
         <DialogContent dividers>{agentBody}</DialogContent>
         <DialogActions sx={{ px: 3, py: 1.5 }}>
-          <Button onClick={() => setOpen(false)}>بستن</Button>
+          <Button onClick={() => setOpen(false)}>
+            {mt('sb_common_close', 'بستن', 'Close')}
+          </Button>
           {results.length > 0 && (
             <Button
               variant="contained"
@@ -1366,7 +1596,7 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
               onClick={handleSaveAllAtOnce}
               disabled={savingAll}
             >
-              ذخیره یک‌جا ({results.length})
+              {`${mt('ai_agent_save_all_btn', 'ذخیره یک‌جا', 'Save All')} (${results.length})`}
             </Button>
           )}
         </DialogActions>

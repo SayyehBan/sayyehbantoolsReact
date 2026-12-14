@@ -1,5 +1,47 @@
 import { extractI18nPlaceholders } from '../i18n/sqlI18next';
 
+export type AiLocalizeFn = (
+  key: string,
+  fallbackFa: string,
+  fallbackEn: string,
+  vars?: Record<string, string | number>
+) => string;
+
+function resolveAiText(
+  localize: AiLocalizeFn | undefined,
+  uiLanguage: string | undefined,
+  key: string,
+  fallbackFa: string,
+  fallbackEn: string,
+  vars?: Record<string, string | number>
+): string {
+  if (localize) {
+    return localize(key, fallbackFa, fallbackEn, vars);
+  }
+  const lang = (uiLanguage || (typeof navigator !== 'undefined' ? navigator.language : 'en') || 'en')
+    .trim()
+    .toLowerCase();
+  const template = lang.startsWith('fa') ? fallbackFa : fallbackEn;
+  if (!vars) return template;
+  return Object.entries(vars).reduce(
+    (acc, [k, v]) => acc.replace(new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'g'), String(v)),
+    template
+  );
+}
+
+function hasPersianChars(value?: string | null): boolean {
+  return Boolean(value && /[\u0600-\u06FF]/.test(value));
+}
+
+const UTF8_JSON_HEADERS: Record<string, string> = {
+  'Content-Type': 'application/json; charset=utf-8',
+  Accept: 'application/json; charset=utf-8',
+};
+
+const UTF8_ACCEPT_HEADERS: Record<string, string> = {
+  Accept: 'application/json; charset=utf-8',
+};
+
 export type AiProviderType = 'gemini' | 'openai' | 'grok' | 'deepseek' | 'ollama' | 'custom';
 export type AiAuthMode = 'ApiKey' | 'BearerToken' | 'None';
 
@@ -64,13 +106,13 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
   },
   ollama: {
     type: 'ollama',
-    label: 'Ollama (آفلاین / محلی)',
+    label: 'Ollama (Offline / Local)',
     shortLabel: 'Ollama',
     defaultBaseUrl: 'http://localhost:11434',
     defaultModel: 'llama3.1',
     suggestedModels: ['llama3.1', 'llama3.2', 'gemma3', 'qwen2.5', 'mistral', 'phi3'],
     defaultAuthMode: 'None',
-    keyHint: 'بدون نیاز به کلید (آفلاین)',
+    keyHint: 'No API Key required (Offline)',
     requiresApiKey: false,
   },
   custom: {
@@ -141,6 +183,8 @@ export interface AiDirectTranslateOptions {
   languagePrefix?: string;
   token?: string | null;
   fetcher?: typeof fetch;
+  uiLanguage?: string;
+  localize?: AiLocalizeFn;
   onProgress?: (info: { completedSteps: number; totalSteps: number; languageCode: string }) => void;
 }
 
@@ -261,9 +305,10 @@ function buildSystemPrompt(
     `You are a precise software & content localization engine. ` +
     `Automatically understand the source text in language '${sourceLang}' and process every value in the input JSON object into target language code '${targetLang}'. ` +
     `CRITICAL RULES: ` +
-    `1) Return ONLY a valid raw JSON object with the exact same keys as the input. No markdown fences, no commentary, no explanations. ` +
+    `1) Return ONLY a valid raw UTF-8 JSON object with the exact same keys as the input. No markdown fences, no commentary, no explanations. ` +
     `2) Preserve ALL template placeholders such as {{name}}, {{count}}, {value}, %s, %d verbatim without translating or altering variable names. ` +
-    `3) Keep brand/technical acronyms (API, SQL, JWT, URL, IP, CORS, Redis) natural and accurate.`;
+    `3) Keep brand/technical acronyms (API, SQL, JWT, URL, IP, CORS, Redis) natural and accurate. ` +
+    `4) Output exact UTF-8 native script characters for target language '${targetLang}' without corrupting diacritics, RTL characters, or non-Latin glyphs.`;
 
   return extra
     ? `${base}\nHIGHEST PRIORITY USER INSTRUCTION (must override default semantic translation whenever applicable — e.g. if asked to transliterate/keep proper names or write phonetic equivalents instead of translating meanings): ${extra}`
@@ -297,16 +342,21 @@ export async function detectLocalOllama(opts?: {
   languagePrefix?: string;
   token?: string | null;
   fetcher?: typeof fetch;
+  uiLanguage?: string;
+  localize?: AiLocalizeFn;
 }): Promise<OllamaDetectionResult> {
   const fetchFn = opts?.fetcher || fetch;
   const base = (opts?.baseUrl || AI_PROVIDER_PRESETS.ollama.defaultBaseUrl).trim().replace(/\/+$/, '');
+  const loc = (key: string, fa: string, en: string, vars?: Record<string, string | number>) =>
+    resolveAiText(opts?.localize, opts?.uiLanguage, key, fa, en, vars);
 
-  // ۱. بررسی مستقیم روی سیستم کاربر (localhost:11434)
+  // 1. Check direct connection on user machine (localhost:11434)
   try {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 1800) : null;
     const res = await fetchFn(`${base}/api/tags`, {
       method: 'GET',
+      headers: { ...UTF8_ACCEPT_HEADERS },
       signal: controller?.signal,
     });
     if (timer) clearTimeout(timer);
@@ -322,20 +372,29 @@ export async function detectLocalOllama(opts?: {
         models: Array.from(new Set(models)),
         message:
           models.length > 0
-            ? `Ollama آفلاین متصل است (${models.length} مدل یافت شد)`
-            : 'Ollama آفلاین متصل است ولی مدلی نصب نشده است.',
+            ? loc(
+                'ai_agent_ollama_connected_models',
+                'Ollama آفلاین متصل است ({{count}} مدل یافت شد)',
+                'Offline Ollama connected ({{count}} model(s) found)',
+                { count: models.length }
+              )
+            : loc(
+                'ai_agent_ollama_connected_empty',
+                'Ollama آفلاین متصل است ولی مدلی نصب نشده است.',
+                'Offline Ollama is connected, but no models are installed.'
+              ),
       };
     }
   } catch {
-    // اگر مرورگر نتوانست مستقیم متصل شود، از طریق سرور API_Language بررسی می‌کنیم
+    // Fallback to API_Language backend if browser cannot connect directly
   }
 
-  // ۲. بررسی از طریق بک‌اند API_Language (در صورت وجود Gateway)
+  // 2. Check via API_Language backend (when Gateway is configured)
   if (opts?.gatewayUrl?.trim()) {
     try {
       const gw = opts.gatewayUrl.trim().replace(/\/+$/, '');
       const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
-      const headers: Record<string, string> = { Accept: 'application/json' };
+      const headers: Record<string, string> = { ...UTF8_ACCEPT_HEADERS };
       if (opts.token) {
         headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
       }
@@ -350,12 +409,22 @@ export async function detectLocalOllama(opts?: {
         const data = await res.json().catch(() => ({}));
         if (data?.available) {
           const models: string[] = Array.isArray(data.models) ? data.models : [];
+          const isFa = (opts?.uiLanguage || '').trim().toLowerCase().startsWith('fa');
+          const serverMsg =
+            data.message && (isFa || !hasPersianChars(data.message))
+              ? data.message
+              : loc(
+                  'ai_agent_ollama_via_server',
+                  'Ollama از طریق سرور در دسترس است ({{count}} مدل)',
+                  'Ollama is available via server ({{count}} model(s))',
+                  { count: models.length }
+                );
           return {
             available: true,
             via: 'backend',
             baseUrl: data.baseUrl || base,
             models,
-            message: data.message || `Ollama از طریق سرور در دسترس است (${models.length} مدل)`,
+            message: serverMsg,
           };
         }
       }
@@ -369,7 +438,11 @@ export async function detectLocalOllama(opts?: {
     via: 'none',
     baseUrl: base,
     models: [],
-    message: 'سرویس آفلاین Ollama در دسترس نیست.',
+    message: loc(
+      'ai_agent_ollama_unavailable',
+      'سرویس آفلاین Ollama در دسترس نیست.',
+      'Offline Ollama service is unavailable.'
+    ),
   };
 }
 
@@ -380,12 +453,22 @@ async function callDirectAiProvider(
   inputDict: Record<string, string>,
   customPrompt?: string,
   fetcher: typeof fetch = fetch,
-  backendFallback?: { gatewayUrl?: string; languagePrefix?: string; token?: string | null }
+  backendFallback?: { gatewayUrl?: string; languagePrefix?: string; token?: string | null },
+  uiLanguage?: string,
+  localize?: AiLocalizeFn
 ): Promise<Record<string, string>> {
   const preset = AI_PROVIDER_PRESETS[profile.providerType] || AI_PROVIDER_PRESETS.gemini;
+  const loc = (key: string, fa: string, en: string, vars?: Record<string, string | number>) =>
+    resolveAiText(localize, uiLanguage, key, fa, en, vars);
   const secret = (profile.apiKey || '').trim();
   if (preset.requiresApiKey !== false && !secret) {
-    throw new Error('کلید API یا توکن اتصال هوش مصنوعی وارد نشده است.');
+    throw new Error(
+      loc(
+        'ai_agent_err_api_key_required',
+        'کلید API یا توکن اتصال هوش مصنوعی وارد نشده است.',
+        'API key or token for the AI connection is required.'
+      )
+    );
   }
 
   const baseUrl = (profile.baseUrl || preset.defaultBaseUrl).trim().replace(/\/+$/, '');
@@ -398,7 +481,7 @@ async function callDirectAiProvider(
       const endpoint = `${baseUrl}/api/chat`;
       const res = await fetcher(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...UTF8_JSON_HEADERS },
         body: JSON.stringify({
           model: modelName,
           stream: false,
@@ -424,8 +507,7 @@ async function callDirectAiProvider(
           ? `/${backendFallback.languagePrefix.replace(/^\/+|\/+$/g, '')}`
           : '';
         const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
+          ...UTF8_JSON_HEADERS,
         };
         if (backendFallback.token) {
           headers.Authorization = backendFallback.token.startsWith('Bearer ')
@@ -470,7 +552,7 @@ async function callDirectAiProvider(
 
   if (profile.providerType === 'gemini') {
     const endpoint = `${baseUrl}/models/${encodeURIComponent(modelName)}:generateContent`;
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { ...UTF8_JSON_HEADERS };
     if (profile.authMode === 'BearerToken') {
       headers.Authorization = `Bearer ${secret}`;
     } else {
@@ -494,7 +576,11 @@ async function callDirectAiProvider(
     if (!res.ok) {
       const quotaHint =
         res.status === 429
-          ? ' (سهمیه/محدودیت نرخ این مدل پر شده یا در پلن رایگان صفر است؛ مدل‌های gemini-3-flash-preview یا gemini-3.1-flash-lite را امتحان کنید)'
+          ? loc(
+              'ai_agent_err_gemini_quota',
+              ' (سهمیه/محدودیت نرخ این مدل پر شده یا در پلن رایگان صفر است؛ مدل‌های gemini-3-flash-preview یا gemini-3.1-flash-lite را امتحان کنید)',
+              ' (Quota/rate limit reached or zero on free tier; try gemini-3-flash-preview or gemini-3.1-flash-lite)'
+            )
           : '';
       throw new Error(`Gemini HTTP ${res.status}${quotaHint}: ${text.slice(0, 240)}`);
     }
@@ -511,7 +597,7 @@ async function callDirectAiProvider(
   const res = await fetchWithRateLimitRetry(fetcher, endpoint, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
+      ...UTF8_JSON_HEADERS,
       Authorization: `Bearer ${secret}`,
     },
     body: JSON.stringify({
@@ -536,9 +622,12 @@ async function callDirectAiProvider(
 export async function testAiConnection(
   profile: AiAgentProfile,
   fetcher: typeof fetch = fetch,
-  backendFallback?: { gatewayUrl?: string; languagePrefix?: string; token?: string | null }
+  backendFallback?: { gatewayUrl?: string; languagePrefix?: string; token?: string | null },
+  opts?: { uiLanguage?: string; localize?: AiLocalizeFn }
 ): Promise<AiConnectionTestResult> {
   const started = Date.now();
+  const loc = (key: string, fa: string, en: string, vars?: Record<string, string | number>) =>
+    resolveAiText(opts?.localize, opts?.uiLanguage, key, fa, en, vars);
   try {
     const out = await callDirectAiProvider(
       profile,
@@ -547,7 +636,9 @@ export async function testAiConnection(
       { health_ping: 'Welcome {{user}}' },
       undefined,
       fetcher,
-      backendFallback
+      backendFallback,
+      opts?.uiLanguage,
+      opts?.localize
     );
     const sample = out.health_ping || '';
     const ok = Boolean(sample.trim());
@@ -557,14 +648,30 @@ export async function testAiConnection(
       sample,
       latencyMs: Date.now() - started,
       message: ok
-        ? `اتصال مستقیم به ${preset.shortLabel} (${profile.modelName}) برقرار شد — نمونه: ${sample}`
-        : `پاسخ معتبری از ${preset.shortLabel} دریافت نشد.`,
+        ? loc(
+            'ai_agent_test_ok',
+            'اتصال مستقیم به {{provider}} ({{model}}) برقرار شد — نمونه: {{sample}}',
+            'Direct connection to {{provider}} ({{model}}) established — sample: {{sample}}',
+            { provider: preset.shortLabel, model: profile.modelName, sample }
+          )
+        : loc(
+            'ai_agent_test_invalid',
+            'پاسخ معتبری از {{provider}} دریافت نشد.',
+            'No valid response received from {{provider}}.',
+            { provider: preset.shortLabel }
+          ),
     };
   } catch (err: any) {
     return {
       success: false,
       latencyMs: Date.now() - started,
-      message: err?.message || 'خطا در برقراری ارتباط مستقیم با هوش مصنوعی.',
+      message:
+        err?.message ||
+        loc(
+          'ai_agent_test_error',
+          'خطا در برقراری ارتباط مستقیم با هوش مصنوعی.',
+          'Failed to establish direct connection to AI.'
+        ),
     };
   }
 }
@@ -585,12 +692,26 @@ export async function translateItemsDirect(
   const chunkSize = Math.max(1, Math.min(options.chunkSize || 30, 60));
   const warnings: string[] = [];
   const entries: AiTranslatedEntryResult[] = [];
+  const loc = (key: string, fa: string, en: string, vars?: Record<string, string | number>) =>
+    resolveAiText(options.localize, options.uiLanguage, key, fa, en, vars);
 
   if (targets.length === 0) {
-    throw new Error('حداقل یک زبان مقصد متفاوت از زبان مبدأ انتخاب کنید.');
+    throw new Error(
+      loc(
+        'ai_agent_err_select_diff_targets',
+        'حداقل یک زبان مقصد متفاوت از زبان مبدأ انتخاب کنید.',
+        'Please select at least one target language different from the source language.'
+      )
+    );
   }
   if (items.length === 0) {
-    throw new Error('حداقل یک متن یا کلید برای ترجمه انتخاب کنید.');
+    throw new Error(
+      loc(
+        'ai_agent_err_select_items',
+        'حداقل یک مورد برای ترجمه انتخاب یا وارد کنید.',
+        'Please select or enter at least one item to translate.'
+      )
+    );
   }
 
   const totalChunks = Math.ceil(items.length / chunkSize);
@@ -621,14 +742,23 @@ export async function translateItemsDirect(
             gatewayUrl: options.gatewayUrl,
             languagePrefix: options.languagePrefix,
             token: options.token,
-          }
+          },
+          options.uiLanguage,
+          options.localize
         );
 
         for (const item of slice) {
           const meta = sourceByKey.get(item.key)!;
           const translatedText = (translatedMap[item.key] || '').trim();
           if (!translatedText) {
-            warnings.push(`کلید '${item.key}' برای زبان '${targetLang}' ترجمه نشد.`);
+            warnings.push(
+              loc(
+                'ai_agent_warn_key_untranslated',
+                "کلید '{{key}}' برای زبان '{{lang}}' ترجمه نشد.",
+                "Key '{{key}}' was not translated for language '{{lang}}'.",
+                { key: item.key, lang: targetLang }
+              )
+            );
             continue;
           }
 
@@ -654,7 +784,17 @@ export async function translateItemsDirect(
           });
         }
       } catch (err: any) {
-        warnings.push(`خطا در ترجمه زبان [${targetLang}]: ${err?.message || 'خطای نامشخص'}`);
+        const errText =
+          err?.message ||
+          loc('ai_agent_err_unknown', 'خطای نامشخص', 'Unknown error');
+        warnings.push(
+          loc(
+            'ai_agent_warn_lang_error',
+            'خطا در ترجمه زبان [{{lang}}]: {{error}}',
+            'Error translating language [{{lang}}]: {{error}}',
+            { lang: targetLang, error: errText }
+          )
+        );
       }
 
       completedSteps++;
@@ -689,6 +829,8 @@ export interface SaveAiTranslationsToLanguageDbOptions {
   languagePrefix?: string;
   token?: string | null;
   fetcher?: typeof fetch;
+  uiLanguage?: string;
+  localize?: AiLocalizeFn;
 }
 
 /**
@@ -701,6 +843,9 @@ export async function saveAiTranslationsToLanguageDb(
   const base = (opts.gatewayUrl || '').trim().replace(/\/+$/, '');
   const prefix = opts.languagePrefix ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}` : '';
   const url = `${base}${prefix}/api/I18nTranslations/BulkUpsert`;
+  const loc = (key: string, fa: string, en: string, vars?: Record<string, string | number>) =>
+    resolveAiText(opts.localize, opts.uiLanguage, key, fa, en, vars);
+  const isFa = (opts.uiLanguage || '').trim().toLowerCase().startsWith('fa');
 
   const isApproved = opts.context.isApproved ?? false;
   const shareAll = opts.context.applyToAllSharedServices ?? false;
@@ -725,8 +870,7 @@ export async function saveAiTranslationsToLanguageDb(
   });
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
+    ...UTF8_JSON_HEADERS,
   };
   if (opts.token) {
     headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
@@ -735,7 +879,12 @@ export async function saveAiTranslationsToLanguageDb(
   const fetchFn = opts.fetcher || fetch;
   const chunkSize = 250;
   let totalSaved = 0;
-  let lastMessage = `${items.length} ترجمه در LanguageDB ذخیره شد.`;
+  let lastMessage = loc(
+    'ai_agent_saved_languagedb',
+    '{{count}} ترجمه در LanguageDB ذخیره شد.',
+    '{{count}} translation(s) saved to LanguageDB.',
+    { count: items.length }
+  );
 
   for (let i = 0; i < items.length; i += chunkSize) {
     const chunk = items.slice(i, i + chunkSize);
@@ -749,8 +898,9 @@ export async function saveAiTranslationsToLanguageDb(
       throw new Error(data?.message || data?.Message || `HTTP ${res.status}`);
     }
     totalSaved += data?.affectedCount ?? chunk.length;
-    if (data?.message?.message) {
-      lastMessage = data.message.message;
+    const serverMsg = data?.message?.message;
+    if (serverMsg && (isFa || !hasPersianChars(serverMsg))) {
+      lastMessage = serverMsg;
     }
   }
 
@@ -785,7 +935,7 @@ export async function fetchLanguageDbKeysForAgent(opts: {
   if (opts.serviceCode && opts.serviceCode !== 'all') qs.set('serviceCode', opts.serviceCode);
   if (opts.search?.trim()) qs.set('search', opts.search.trim());
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { ...UTF8_ACCEPT_HEADERS };
   if (opts.token) {
     headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
   }

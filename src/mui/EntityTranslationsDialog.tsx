@@ -211,7 +211,13 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       gatewayUrl ||
       (typeof window !== 'undefined' ? window.localStorage.getItem('sb_gateway_base_url') || '' : '');
 
-    detectLocalOllama({ gatewayUrl: resolvedGw, languagePrefix, token }).then((info) => {
+    detectLocalOllama({
+      gatewayUrl: resolvedGw,
+      languagePrefix,
+      token,
+      uiLanguage: currentUiLang,
+      localize: mt,
+    }).then((info) => {
       setOllamaInfo(info);
       if (info.available && info.models.length > 0) {
         setSelectedProfileId((cur) => cur || `ollama_auto_${info.models[0]}`);
@@ -620,6 +626,8 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         gatewayUrl: resolvedGw,
         languagePrefix,
         token,
+        uiLanguage: currentUiLang,
+        localize: mt,
         onProgress: ({ completedSteps, totalSteps }) => {
           setBatchProgress(Math.round((completedSteps / Math.max(1, totalSteps)) * 85));
         },
@@ -779,6 +787,8 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         gatewayUrl: resolvedGw,
         languagePrefix,
         token,
+        uiLanguage: currentUiLang,
+        localize: mt,
       });
 
       const translatedFields: Record<string, string> = {};
