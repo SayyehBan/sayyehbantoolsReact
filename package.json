@@ -121,7 +121,7 @@
     "@mui/icons-material": "^9.6.0",
     "@mui/material": "^9.6.0",
     "@reduxjs/toolkit": "^2.16.0",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "formik": "^2.4.9",
     "i18next": "^27.2.12",
