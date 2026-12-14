@@ -79,6 +79,7 @@ import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
 import { SayyehBanPagination } from './SayyehBanPagination';
+import { SayyehBanSelect } from './SayyehBanSelect';
 import { TranslationLanguageSelect } from './TranslationLanguageSelect';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
@@ -787,19 +788,24 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
               />
             )}
             {profiles.length > 0 ? (
-              <FormControl size="small" sx={{ minWidth: 230 }}>
-                <Select
+              <Box sx={{ minWidth: 230 }}>
+                <SayyehBanSelect
+                  size="small"
+                  fullWidth={false}
+                  searchable
+                  languageCode={normalizedActiveLang}
+                  options={profiles}
                   value={selectedProfileId}
-                  onChange={(e) => setSelectedProfileId(e.target.value)}
-                >
-                  {profiles.map((p) => (
-                    <MenuItem key={p.id} value={p.id}>
-                      {AI_PROVIDER_PRESETS[p.providerType]?.shortLabel || p.providerType} — {p.modelName}
-                      {p.accountLabel ? ` (${p.accountLabel})` : ''}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+                  onChange={(val) => setSelectedProfileId(String(val || ''))}
+                  getOptionValue={(p) => p.id}
+                  getOptionLabel={(p) =>
+                    `${AI_PROVIDER_PRESETS[p.providerType]?.shortLabel || p.providerType} — ${p.modelName}${p.accountLabel ? ` (${p.accountLabel})` : ''}`
+                  }
+                  getOptionSearchText={(p) =>
+                    `${p.providerType} ${AI_PROVIDER_PRESETS[p.providerType]?.label || ''} ${p.modelName} ${p.accountLabel || ''}`
+                  }
+                />
+              </Box>
             ) : (
               <Chip
                 size="small"
