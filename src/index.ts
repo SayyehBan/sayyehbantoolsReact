@@ -332,3 +332,15 @@ export {
   type AiDirectTranslateOptions,
   type AiDirectTranslateResult,
 } from './ai/aiTranslationClient';
+
+// Persian Poetry & Wisdom shared client helpers
+export {
+  fetchRandomPersianPoetry,
+  fetchPoetryWorkFullById,
+  fetchPoetProfileById,
+  resolvePoetImageUrl,
+  type RandomPoetryVerseItem,
+  type RandomPersianPoetryItem,
+  type PoetProfileSummary,
+  type PoetryFetchOptions,
+} from './utilities/poetryApi';

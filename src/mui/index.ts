@@ -145,3 +145,8 @@ export {
 } from './SayyehBanDialog';
 
 export { renderCountryFlagBadge } from './ipApiClient';
+
+export {
+  RandomPersianPoetryWidget,
+  type RandomPersianPoetryWidgetProps,
+} from './PersianPoetryWidget';
