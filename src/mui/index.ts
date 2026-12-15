@@ -133,4 +133,15 @@ export {
   type HistoryTableOption,
 } from './EntityHistoryViewer';
 
+export {
+  SayyehBanDialog,
+  SayyehBanDialogProvider,
+  useSayyehBanDialog,
+  useConfirmDialog,
+  type SayyehBanDialogVariant,
+  type SayyehBanDialogOptions,
+  type SayyehBanDialogProps,
+  type SayyehBanDialogContextValue,
+} from './SayyehBanDialog';
+
 export { renderCountryFlagBadge } from './ipApiClient';

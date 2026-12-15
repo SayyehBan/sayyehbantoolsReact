@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -179,13 +179,27 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
 
   // Auto-loaded DB items when host page didn't pass explicit items
   const [remoteItems, setRemoteItems] = useState<AiTranslationInputItem[]>([]);
+  const [extraLangTexts, setExtraLangTexts] = useState<Record<string, Record<string, string>>>({});
+  const fetchedSourceLangsRef = useRef<Set<string>>(new Set());
   const [loadingRemoteItems, setLoadingRemoteItems] = useState(false);
   const [saveAsApproved, setSaveAsApproved] = useState<boolean>(defaultApproveOnSave);
   const [applyToAllSharedServices, setApplyToAllSharedServices] = useState<boolean>(true);
-  const effectiveItems = useMemo(
-    () => (items.length > 0 ? items : remoteItems),
-    [items, remoteItems]
-  );
+  const effectiveItems = useMemo(() => {
+    const base = items.length > 0 ? items : remoteItems;
+    const extraKeys = Object.keys(extraLangTexts);
+    if (extraKeys.length === 0) return base;
+    return base.map((it) => {
+      let merged: Record<string, string> | undefined;
+      for (const langKey of extraKeys) {
+        const val = extraLangTexts[langKey]?.[it.key];
+        if (val) {
+          if (!merged) merged = { ...(it.textByLang || {}) };
+          merged[langKey] = val;
+        }
+      }
+      return merged ? { ...it, textByLang: merged } : it;
+    });
+  }, [items, remoteItems, extraLangTexts]);
 
   const loadRemoteServiceKeys = async (onlyMissing = true) => {
     if (!gatewayUrl) return;
@@ -314,6 +328,55 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
       setTargetLangs((prev) => prev.filter((c) => c !== normalizedActiveLang));
     }
   }, [normalizedActiveLang, sourceOverridden]);
+
+  // Fetch LanguageDB translations when sourceLang switches to a non-fa/en language so Default Text (lang) shows real DB translations
+  useEffect(() => {
+    const lang = normalizeLanguageCode(sourceLang || 'fa');
+    const baseCount = items.length > 0 ? items.length : remoteItems.length;
+    if (
+      !gatewayUrl ||
+      lang === 'fa' ||
+      lang === 'en' ||
+      baseCount === 0 ||
+      (variant === 'dialog' && !isOpen) ||
+      fetchedSourceLangsRef.current.has(lang)
+    ) {
+      return;
+    }
+
+    fetchedSourceLangsRef.current.add(lang);
+    let cancelled = false;
+    fetchLanguageDbKeysForAgent({
+      gatewayUrl,
+      serviceCode: serviceCode || 'all',
+      languageCode: lang,
+      onlyMissing: false,
+      pageSize: Math.max(100, baseCount),
+      languagePrefix,
+      token,
+    })
+      .then((loaded) => {
+        if (cancelled || loaded.length === 0) return;
+        const mapForLang: Record<string, string> = {};
+        for (const row of loaded) {
+          const val = row.textByLang?.[lang];
+          if (val && val.trim()) mapForLang[row.key] = val.trim();
+        }
+        if (Object.keys(mapForLang).length > 0) {
+          setExtraLangTexts((prev) => ({
+            ...prev,
+            [lang]: { ...(prev[lang] || {}), ...mapForLang },
+          }));
+        }
+      })
+      .catch(() => {
+        fetchedSourceLangsRef.current.delete(lang);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceLang, gatewayUrl, serviceCode, languagePrefix, token, items.length, remoteItems.length, variant, isOpen]);
 
   // Sync preselected keys or items changes
   useEffect(() => {
@@ -715,6 +778,17 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             uiLanguage: normalizedActiveLang,
             localize: mt,
           });
+      // Reflect newly saved translations immediately in source-language preview & cache
+      setExtraLangTexts((prev) => {
+        const next: Record<string, Record<string, string>> = { ...prev };
+        for (const r of results) {
+          const lc = normalizeLanguageCode(r.languageCode);
+          if (!lc || !r.translatedText?.trim()) continue;
+          next[lc] = { ...(next[lc] || {}), [r.key]: r.translatedText.trim() };
+          fetchedSourceLangsRef.current.add(lc);
+        }
+        return next;
+      });
       const fallbackSavedMsg = saveAsApproved
         ? mt(
             'ai_agent_saved_all_approved',

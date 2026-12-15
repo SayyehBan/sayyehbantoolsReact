@@ -227,6 +227,8 @@ export {
   fetchEntityHistoryPaged,
   fetchEntityHistoryByIpSummary,
   setEntityHistoryApproval,
+  localizeAuditText,
+  type AuditTranslateFn,
   type AuditEndpointsConfig,
   type AuditClientConfig,
   type ImportantActionInput,

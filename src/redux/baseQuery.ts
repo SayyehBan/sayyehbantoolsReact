@@ -1,5 +1,6 @@
 import { fetchBaseQuery, BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
 import { getSayehBanDiagnostics } from '../diagnostics/diagnosticsClient';
+import { detectActiveUiLanguage } from '../i18n/backendMessageLocalizer';
 import { extractApiErrorMessage } from '../utilities/apiErrors';
 
 export interface DynamicBaseQueryConfig {
@@ -54,6 +55,10 @@ export function createDynamicBaseQuery(
         const token = stateToken || storageToken;
         if (token) {
           headers.set('Authorization', `Bearer ${token}`);
+        }
+        const activeLang = detectActiveUiLanguage();
+        if (activeLang) {
+          headers.set('X-Client-Language', activeLang);
         }
         return headers;
       },

@@ -63,6 +63,7 @@ import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
 import { resolveBackendMessage } from '../i18n/backendMessageLocalizer';
+import { localizeAuditText } from '../audit/auditTextLocalizer';
 
 export interface AuditActivityHistoryProps {
   /** Base URL for the backend service hosting AuditLogs endpoints (e.g. Language API base URL). */
@@ -520,7 +521,7 @@ export const AuditActivityHistory: React.FC<AuditActivityHistoryProps> = ({
                       </TableCell>
                       <TableCell sx={{ maxWidth: 320 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}>
-                          {row.summary}
+                          {localizeAuditText(row.summary, { mt, languageCode })}
                         </Typography>
                         <Typography variant="caption" color="text.secondary" sx={{ fontFamily: MONO_FONT }}>
                           {row.entityType} · {row.entityKey} ({row.serviceCode})
@@ -669,7 +670,7 @@ export const AuditActivityHistory: React.FC<AuditActivityHistoryProps> = ({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={1.5} sx={{ mt: 1 }}>
-            <Typography variant="body2">{approvalTarget?.item.summary}</Typography>
+            <Typography variant="body2">{localizeAuditText(approvalTarget?.item.summary, { mt, languageCode })}</Typography>
             <TextField
               size="small"
               fullWidth
@@ -767,7 +768,7 @@ export const AuditActivityHistory: React.FC<AuditActivityHistoryProps> = ({
                   >
                     <Box sx={{ minWidth: 0 }}>
                       <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
-                        [{ev.actionType}] {ev.summary}
+                        [{ev.actionType}] {localizeAuditText(ev.summary, { mt, languageCode })}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {ev.actorUserName || 'Guest'} · {ev.browser || 'Web'} ({ev.os || 'OS'})

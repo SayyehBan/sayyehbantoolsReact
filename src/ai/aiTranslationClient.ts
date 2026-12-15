@@ -945,6 +945,7 @@ export async function fetchLanguageDbKeysForAgent(opts: {
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
+  const fetchedLang = (opts.languageCode || 'en').trim().toLowerCase();
   const rows: any[] = Array.isArray(data?.items) ? data.items : [];
   return rows.map((r) => ({
     key: r.translationKey,
@@ -956,6 +957,7 @@ export async function fetchLanguageDbKeysForAgent(opts: {
     textByLang: {
       ...(r.defaultFa ? { fa: r.defaultFa } : {}),
       ...(r.defaultEn ? { en: r.defaultEn } : {}),
+      ...(r.translatedText ? { [fetchedLang]: r.translatedText } : {}),
     },
   }));
 }

@@ -62,6 +62,7 @@ import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
 import { resolveBackendMessage } from '../i18n/backendMessageLocalizer';
+import { localizeAuditText } from '../audit/auditTextLocalizer';
 
 export interface HistoryTableOption {
   value: string;
@@ -487,7 +488,7 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
                       <TableCell sx={{ maxWidth: 340 }}>
                         <Chip size="small" color="primary" variant="outlined" label={row.actionType} sx={{ mb: 0.5 }} />
                         <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}>
-                          {row.changesDescription}
+                          {localizeAuditText(row.changesDescription, { mt, languageCode })}
                         </Typography>
                       </TableCell>
                       <TableCell>{renderDateTimeCell(row.actionDateUtc)}</TableCell>
@@ -585,7 +586,7 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
                 </Grid>
               </Grid>
 
-              <Alert severity="info">{detailItem.changesDescription}</Alert>
+              <Alert severity="info">{localizeAuditText(detailItem.changesDescription, { mt, languageCode })}</Alert>
 
               {detailItem.approvalNote && (
                 <Alert severity={detailItem.isApproved ? 'success' : 'warning'}>
@@ -629,7 +630,7 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
         <DialogContent>
           <Stack spacing={1.5} sx={{ mt: 1 }}>
             <Chip size="small" label={`${approvalTarget?.item.historyTable} #${approvalTarget?.item.historyId}`} />
-            <Typography variant="body2">{approvalTarget?.item.changesDescription}</Typography>
+            <Typography variant="body2">{localizeAuditText(approvalTarget?.item.changesDescription, { mt, languageCode })}</Typography>
             <TextField
               size="small"
               fullWidth
@@ -718,7 +719,7 @@ export const EntityHistoryViewer: React.FC<EntityHistoryViewerProps> = ({
                   >
                     <Box sx={{ minWidth: 0 }}>
                       <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
-                        [{ev.historyTable}] {ev.entityKey}: {ev.changesDescription}
+                        [{ev.historyTable}] {ev.entityKey}: {localizeAuditText(ev.changesDescription, { mt, languageCode })}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {ev.actorUserName || 'Guest'} · {ev.browser || 'Web'} ({ev.os || 'OS'})

@@ -291,7 +291,19 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_trash_restore": "بازیابی",
     "sb_trash_restored": "قانون از سطل زباله بازیابی شد.",
     "sb_trash_rules_title": "سطل آشغال قوانین محدودیت IP",
-    "sb_trash_search_placeholder": "جستجو در سطل آشغال..."
+    "sb_trash_search_placeholder": "جستجو در سطل آشغال...",
+    "sb_dialog_confirm_title": "تأیید عملیات",
+    "sb_dialog_delete_title": "تأیید حذف",
+    "sb_dialog_warning_title": "هشدار",
+    "sb_dialog_info_title": "اطلاع‌رسانی",
+    "sb_dialog_success_title": "عملیات موفق",
+    "sb_dialog_error_title": "خطا",
+    "sb_dialog_confirm_btn": "تأیید",
+    "sb_dialog_delete_btn": "حذف",
+    "sb_dialog_proceed_btn": "ادامه",
+    "sb_dialog_ok_btn": "متوجه شدم",
+    "sb_dialog_confirm_delete_count": "آیا از حذف {{count}} مورد انتخاب‌شده مطمئن هستید؟",
+    "common_confirm_delete": "آیا از حذف این مورد اطمینان دارید؟"
   },
   "en": {
     "sb_pagination_item_label": "items",
@@ -583,7 +595,19 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_trash_restore": "Restore",
     "sb_trash_restored": "Rule restored.",
     "sb_trash_rules_title": "Restriction Rules Trash",
-    "sb_trash_search_placeholder": "Search trash..."
+    "sb_trash_search_placeholder": "Search trash...",
+    "sb_dialog_confirm_title": "Confirm Action",
+    "sb_dialog_delete_title": "Confirm Deletion",
+    "sb_dialog_warning_title": "Warning",
+    "sb_dialog_info_title": "Information",
+    "sb_dialog_success_title": "Success",
+    "sb_dialog_error_title": "Error",
+    "sb_dialog_confirm_btn": "Confirm",
+    "sb_dialog_delete_btn": "Delete",
+    "sb_dialog_proceed_btn": "Continue",
+    "sb_dialog_ok_btn": "OK",
+    "sb_dialog_confirm_delete_count": "Are you sure you want to delete {{count}} selected item(s)?",
+    "common_confirm_delete": "Are you sure you want to delete this item?"
   },
   "de": {
     "sb_pagination_item_label": "Artikel",

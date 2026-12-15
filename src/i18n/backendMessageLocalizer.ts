@@ -31,7 +31,7 @@ const WIN1252_REV_MAP: Record<number, number> = {
   0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c, 0x017e: 0x9e, 0x0178: 0x9f,
 };
 
-const MOJIBAKE_PATTERN = /(?:ط[\u00A0-\u00FF\u0152-\u02DC\u0621-\u064A\u2013-\u203A]|ظ[\u00A0-\u00FF\u0152-\u02DC\u0621-\u064A\u2013-\u203A]|ع[\u00A9\u00AF]|غ[\u0152]|ط·آ|Ø[\u0080-\u00FF]|Ù[\u0080-\u00FF]|Û[\u0152]|Ã[\u0080-\u00FF]|Â[\u0080-\u00FF])/;
+const MOJIBAKE_PATTERN = /(?:ط[\u00A0-\u00FF\u0152-\u02DC\u0621-\u064A\u067E-\u06D2\u2013-\u203A]|ظ[\u00A0-\u00FF\u0152-\u02DC\u0621-\u064A\u067E-\u06D2\u2013-\u203A]|ع[\u00A9\u00AF]|غ[\u0152\u06C1]|ط·آ|Ø[\u0080-\u00FF]|Ù[\u0080-\u00FF]|Û[\u0152]|Ã[\u0080-\u00FF]|Â[\u0080-\u00FF]|â€[\u008C\u009C\u0152])/;
 
 function tryDecodeWithMap(text: string, revMap: Record<number, number>): string | null {
   const bytes: number[] = [];
@@ -221,6 +221,135 @@ const BACKEND_MESSAGE_RULES: readonly BackendMessageMappingRule[] = [
     test: (m) => (m.includes('تایید شد') || m.includes('تأیید شد')) && m.includes('قفل'),
     i18nKey: 'approval_locked_toast',
     enFallback: 'Record approved and locked against deletion.',
+  },
+  {
+    test: (m) => m.includes('لاگ به عنوان برطرف‌شده علامت‌گذاری شد') || m.includes('لاگ به عنوان برطرف شده علامت گذاری شد'),
+    i18nKey: 'diag_msg_resolved',
+    enFallback: 'Diagnostic log marked as resolved.',
+  },
+  {
+    test: (m) => m.includes('وضعیت لاگ به باز تغییر یافت'),
+    i18nKey: 'diag_msg_reopened',
+    enFallback: 'Diagnostic log status changed to Open.',
+  },
+  {
+    test: (m) => m.includes('لاگ به صورت یکجا برطرف‌شده علامت‌گذاری شد') || m.includes('لاگ به صورت یکجا برطرف شده'),
+    i18nKey: 'diag_msg_bulk_resolved',
+    getVars: (m): Record<string, string | number> => {
+      const match = /\d+/.exec(m);
+      return match ? { count: match[0] } : {};
+    },
+    enFallback: (m) => {
+      const match = /\d+/.exec(m);
+      return match
+        ? `${match[0]} diagnostic log(s) marked as resolved.`
+        : 'Selected diagnostic logs marked as resolved.';
+    },
+  },
+  {
+    test: (m) => m.includes('لاگ به صورت یکجا به باز تغییر یافت'),
+    i18nKey: 'diag_msg_bulk_reopened',
+    getVars: (m): Record<string, string | number> => {
+      const match = /\d+/.exec(m);
+      return match ? { count: match[0] } : {};
+    },
+    enFallback: (m) => {
+      const match = /\d+/.exec(m);
+      return match
+        ? `${match[0]} diagnostic log(s) reopened.`
+        : 'Selected diagnostic logs reopened.';
+    },
+  },
+  {
+    test: (m) => m.includes('هیچ لاگی با شناسه‌های ارسالی یافت نشد'),
+    i18nKey: 'diag_msg_no_logs_found',
+    enFallback: 'No diagnostic logs found for the specified IDs.',
+  },
+  {
+    test: (m) => m.includes('امکان حذف لاگ‌های تأییدشده وجود ندارد') || m.includes('امکان حذف لاگ های تایید شده وجود ندارد'),
+    i18nKey: 'diag_msg_delete_approved_blocked',
+    enFallback: 'Cannot delete approved logs; unlock approval first.',
+  },
+  {
+    test: (m) => m.includes('کم‌اهمیت قابل پاک کردن هستند') || m.includes('موارد پراهمیت و بحرانی حذف نمی‌شوند'),
+    i18nKey: 'diag_delete_protected_importance',
+    enFallback: 'Only low-importance errors and warnings can be deleted; high-importance and critical items are protected.',
+  },
+  {
+    test: (m) => m.includes('لاگ کم‌اهمیت قدیمی به سطل زباله منتقل شد'),
+    i18nKey: 'diag_msg_purge_moved',
+    getVars: (m): Record<string, string | number> => {
+      const match = /\d+/.exec(m);
+      return match ? { count: match[0] } : {};
+    },
+    enFallback: (m) => {
+      const match = /\d+/.exec(m);
+      return match
+        ? `Moved ${match[0]} old low-importance log(s) to trash.`
+        : 'Old low-importance logs moved to trash.';
+    },
+  },
+  {
+    test: (m) => m.includes('لاگ کم‌اهمیت به‌صورت دائمی پاک شد'),
+    i18nKey: 'diag_msg_bulk_deleted_perm',
+    getVars: (m): Record<string, string | number> => {
+      const match = /\d+/.exec(m);
+      return match ? { count: match[0] } : {};
+    },
+    enFallback: (m) => {
+      const match = /\d+/.exec(m);
+      return match
+        ? `Permanently deleted ${match[0]} low-importance log(s).`
+        : 'Low-importance logs permanently deleted.';
+    },
+  },
+  {
+    test: (m) => m.includes('لاگ به سطل زباله منتقل شد'),
+    i18nKey: 'diag_msg_bulk_moved_trash',
+    getVars: (m): Record<string, string | number> => {
+      const match = /\d+/.exec(m);
+      return match ? { count: match[0] } : {};
+    },
+    enFallback: (m) => {
+      const match = /\d+/.exec(m);
+      return match
+        ? `Moved ${match[0]} log(s) to trash (recoverable).`
+        : 'Logs moved to trash (recoverable).';
+    },
+  },
+  {
+    test: (m) => m.includes('رکوردی برای حذف یافت نشد') || m.includes('لیست شناسه‌ها نمی‌تواند خالی باشد'),
+    i18nKey: 'diag_msg_delete_not_found',
+    enFallback: 'No matching records found to delete.',
+  },
+  {
+    test: (m) => m.includes('برای این کد خطا لاگ بازی یافت نشد'),
+    i18nKey: 'diag_msg_no_open_by_code',
+    enFallback: 'No open logs found for this error code.',
+  },
+  {
+    test: (m) => m.includes('لاگ باز کد خطا') && (m.includes('برطرف') || m.includes('بسته')),
+    i18nKey: 'diag_msg_resolved_by_code',
+    getVars: (m): Record<string, string | number> => {
+      const match = /\d+/.exec(m);
+      return match ? { count: match[0] } : {};
+    },
+    enFallback: (m) => {
+      const match = /\d+/.exec(m);
+      return match
+        ? `Resolved ${match[0]} open log(s) for this error code.`
+        : 'All open logs for this error code were resolved.';
+    },
+  },
+  {
+    test: (m) => m.includes('لاگ یافت نشد'),
+    i18nKey: 'diag_msg_not_found',
+    enFallback: 'Diagnostic log not found.',
+  },
+  {
+    test: (m) => m.includes('تنظیمات Ocelot با موفقیت از دیتابیس بازخوانی'),
+    i18nKey: 'ocelot_reload_success',
+    enFallback: 'Ocelot configuration reloaded and synced from database.',
   },
   {
     test: (m) => m.includes('با موفقیت بازیابی شد'),

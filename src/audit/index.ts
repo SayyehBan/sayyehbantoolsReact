@@ -40,3 +40,7 @@ export {
   fetchEntityHistoryByIpSummary,
   setEntityHistoryApproval,
 } from './auditClient';
+export {
+  localizeAuditText,
+  type AuditTranslateFn,
+} from './auditTextLocalizer';

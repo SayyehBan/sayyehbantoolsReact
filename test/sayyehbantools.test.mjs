@@ -32,6 +32,9 @@ import {
   recordEntityHistory,
   fetchEntityHistoryPaged,
   setEntityHistoryApproval,
+  localizeAuditText,
+  fixUtf8Mojibake,
+  resolveBackendMessage,
   fetchCalendarDayBanner,
   createSqlI18nextBackendConfig,
   createSqlI18nextPostProcessor,
@@ -506,5 +509,30 @@ describe('Online Diagnostics & Origin Classification', () => {
       isApproved: true,
     });
     assert.equal(calls[2].body.isApproved, true);
+  });
+
+  it('repairs Windows-1256 UTF-8 mojibake and localizes Diagnostics & Audit messages to active language', () => {
+    const garbledBulk = 'طھط¹ط¯ط§ط¯ 10 ظ„ط§ع¯ ط¨ظ‡ ط³ط·ظ„ ط²ط¨ط§ظ„ظ‡ ظ…ظ†طھظ‚ظ„ ط´ط¯ (ظ‚ط§ط¨ظ„ ط¨ط§ط²غŒط§ط¨غŒ).';
+    const fixedFa = fixUtf8Mojibake(garbledBulk);
+    assert.equal(fixedFa, 'تعداد 10 لاگ به سطل زباله منتقل شد (قابل بازیابی).');
+
+    const localizedEn = resolveBackendMessage(garbledBulk, { languageCode: 'en' });
+    assert.equal(localizedEn, 'Moved 10 log(s) to trash (recoverable).');
+
+    const resolvedEn = resolveBackendMessage('لاگ به عنوان برطرف‌شده علامت‌گذاری شد.', { languageCode: 'en' });
+    assert.equal(resolvedEn, 'Diagnostic log marked as resolved.');
+
+    assert.equal(
+      localizeAuditText("ویرایش سرویس #3 'API_Calendar'", { languageCode: 'en' }),
+      "Updated service #3 'API_Calendar'"
+    );
+    assert.equal(
+      localizeAuditText('راه‌اندازی مجدد سرویس APIGateway به درخواست کاربر', { languageCode: 'en' }),
+      'Restarted APIGateway service by user request'
+    );
+    assert.equal(
+      localizeAuditText('Full Ocelot reload (24 active routes)', { languageCode: 'fa' }),
+      'بازخوانی کامل Ocelot (24 مسیر فعال)'
+    );
   });
 });
