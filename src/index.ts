@@ -276,6 +276,8 @@ export {
 export {
   PaperShredder,
   PaperShredderTableRow,
+  DustDisintegration,
+  DustDisintegrationTableRow,
   type PaperShredderProps,
   type PaperShredderTableRowProps,
 } from './components/animations/PaperShredder';

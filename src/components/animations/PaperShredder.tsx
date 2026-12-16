@@ -1,37 +1,62 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ensureSayyehBanAnimations } from './styles';
 
 export interface PaperShredderProps {
   children: React.ReactNode;
-  /** When true, runs the paper shredder animation and calls onComplete */
+  /** When true, runs the Telegram-style dust disintegration animation and calls onComplete */
   shredding: boolean;
-  /** Callback fired after the shredder animation finishes */
+  /** Callback fired after the disintegration animation finishes */
   onComplete?: () => void;
-  /** Number of vertical shredded strips (default: 14) */
+  /** Particle density (default: 420) */
   stripCount?: number;
-  /** Animation duration in ms (default: 760) */
+  /** Animation duration in ms (default: 880) */
   durationMs?: number;
-  /** Optional preview label inside the shredder */
+  /** Optional label shown briefly while disintegrating */
   label?: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
 }
 
+const DUST_PALETTE = [
+  'rgba(226, 232, 240, 0.95)',
+  'rgba(147, 197, 253, 0.92)',
+  'rgba(96, 165, 250, 0.88)',
+  'rgba(251, 191, 36, 0.86)',
+  'rgba(245, 158, 11, 0.82)',
+  'rgba(248, 113, 113, 0.78)',
+  'rgba(255, 255, 255, 0.9)',
+];
+
+interface DustParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  delayRatio: number;
+  alpha: number;
+  wobbleAmp: number;
+  wobbleFreq: number;
+}
+
 /**
- * Paper Shredder delete effect ("مثل کاغذ خورد کن حذف بشه"):
- * Splits the element into falling, rotating paper strips under a metallic shredder slot,
- * then collapses smoothly.
+ * Telegram-style Dust / Wind Disintegration delete effect ("مثل ویژگی تلگرام رکورد پودر و با باد محو بشه").
+ * Kept exported as PaperShredder & DustDisintegration for 100% backward compatibility.
  */
 export const PaperShredder: React.FC<PaperShredderProps> = ({
   children,
   shredding,
   onComplete,
-  stripCount = 14,
-  durationMs = 760,
+  stripCount = 420,
+  durationMs = 880,
   label,
   className = '',
   style,
 }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     ensureSayyehBanAnimations();
   }, []);
@@ -42,19 +67,86 @@ export const PaperShredder: React.FC<PaperShredderProps> = ({
     return () => clearTimeout(timer);
   }, [shredding, onComplete, durationMs]);
 
-  const strips = useMemo(
-    () =>
-      Array.from({ length: stripCount }, (_, idx) => {
-        const dir = idx % 2 === 0 ? 1 : -1;
-        const tilt = dir * (4 + ((idx * 3) % 10));
-        const rot = dir * (10 + ((idx * 7) % 18));
-        const drift = dir * (3 + ((idx * 5) % 12));
-        const jitter = -dir * (1 + (idx % 4));
-        const delay = (idx % 5) * 28;
-        return { idx, tilt, rot, drift, jitter, delay };
-      }),
-    [stripCount]
-  );
+  useEffect(() => {
+    if (!shredding) return;
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const width = Math.max(240, container.clientWidth || 520);
+    const height = Math.max(54, container.clientHeight || 64);
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isRtl =
+      typeof document !== 'undefined' &&
+      (document.documentElement.dir === 'rtl' || document.body.dir === 'rtl');
+    const windSign = isRtl ? -1 : 1;
+
+    const particleCount = Math.max(220, Math.min(800, stripCount < 60 ? stripCount * 30 : stripCount));
+    const particles: DustParticle[] = Array.from({ length: particleCount }, (_, idx) => {
+      const rx = ((idx * 9301 + 49297) % 233280) / 233280;
+      const ry = ((idx * 49297 + 9301) % 233280) / 233280;
+      const x = rx * width;
+      const y = (0.1 + ry * 0.8) * height;
+      const waveRatio = isRtl ? 1 - rx : rx;
+      return {
+        x,
+        y,
+        vx: windSign * (0.9 + Math.random() * 2.4),
+        vy: -0.75 - Math.random() * 1.4,
+        size: 1.1 + Math.random() * 2.2,
+        color: DUST_PALETTE[idx % DUST_PALETTE.length],
+        delayRatio: waveRatio * 0.36,
+        alpha: 0.75 + Math.random() * 0.25,
+        wobbleAmp: 0.4 + Math.random() * 1.2,
+        wobbleFreq: 0.08 + Math.random() * 0.14,
+      };
+    });
+
+    let rafId = 0;
+    const startedAt = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startedAt;
+      const progress = Math.min(1, elapsed / durationMs);
+      ctx.clearRect(0, 0, width, height);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (progress < p.delayRatio) {
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+          continue;
+        }
+        const localT = Math.min(1, (progress - p.delayRatio) / (1 - p.delayRatio));
+        p.x += p.vx * (1 + localT * 1.6);
+        p.y += p.vy + Math.sin(elapsed * p.wobbleFreq) * p.wobbleAmp;
+        const fade = Math.max(0, (1 - localT * localT) * p.alpha);
+        if (fade <= 0.02) continue;
+
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (1 - localT * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [shredding, stripCount, durationMs]);
 
   if (!shredding) {
     return (
@@ -66,45 +158,29 @@ export const PaperShredder: React.FC<PaperShredderProps> = ({
 
   return (
     <div
-      className={`sb-shredder-container ${className}`.trim()}
+      ref={containerRef}
+      className={`sb-dust-container ${className}`.trim()}
       style={style}
       aria-live="polite"
     >
-      <div className="sb-shredder-slot" />
-      {label && (
-        <div
-          style={{
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            color: '#ef4444',
-            padding: '2px 8px',
-            opacity: 0.85,
-            textAlign: 'center',
-          }}
-        >
-          {label}
-        </div>
-      )}
-      <div
-        className="sb-shredder-strips"
-        style={{ gridTemplateColumns: `repeat(${stripCount}, 1fr)` }}
-      >
-        {strips.map((s) => (
+      <div className="sb-dust-content-fade">
+        {label ? (
           <div
-            key={s.idx}
-            className="sb-shredder-strip"
-            style={
-              {
-                animationDelay: `${s.delay}ms`,
-                '--sb-tilt': `${s.tilt}deg`,
-                '--sb-rot': `${s.rot}deg`,
-                '--sb-drift': `${s.drift}px`,
-                '--sb-jitter': `${s.jitter}px`,
-              } as React.CSSProperties
-            }
-          />
-        ))}
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              color: '#93c5fd',
+              padding: '10px 12px',
+              textAlign: 'center',
+            }}
+          >
+            {label}
+          </div>
+        ) : (
+          children
+        )}
       </div>
+      <canvas ref={canvasRef} className="sb-dust-canvas" />
     </div>
   );
 };
@@ -122,7 +198,7 @@ export interface PaperShredderTableRowProps extends React.HTMLAttributes<HTMLTab
  * Table-safe `<tr>` wrapper supporting:
  * - Lift-up highlight when `isEditing` is true
  * - Fly-in landing flash when `isNew` is true
- * - Full-width Paper Shredder animation when `shredding` is true
+ * - Full-width Telegram dust disintegration animation when `shredding` is true
  */
 export const PaperShredderTableRow: React.FC<PaperShredderTableRowProps> = ({
   children,
@@ -144,7 +220,7 @@ export const PaperShredderTableRow: React.FC<PaperShredderTableRowProps> = ({
       <tr className={className} {...rest}>
         <td colSpan={colSpan} style={{ padding: 0, border: 'none' }}>
           <PaperShredder shredding onComplete={onShredComplete} label={shredLabel}>
-            {null}
+            {children}
           </PaperShredder>
         </td>
       </tr>
@@ -159,5 +235,8 @@ export const PaperShredderTableRow: React.FC<PaperShredderTableRowProps> = ({
     </tr>
   );
 };
+
+export const DustDisintegration = PaperShredder;
+export const DustDisintegrationTableRow = PaperShredderTableRow;
 
 export default PaperShredder;

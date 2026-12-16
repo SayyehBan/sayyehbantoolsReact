@@ -132,38 +132,14 @@ const ANIMATION_CSS = `
   }
 }
 
-@keyframes sbShredBladePulse {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(1.5px);
-  }
-}
-
-@keyframes sbShredStripFall {
+@keyframes sbDustCollapse {
   0% {
-    opacity: 1;
-    transform: translateY(0) translateX(0) rotate(0deg) scaleY(1);
-  }
-  30% {
-    opacity: 0.95;
-    transform: translateY(14px) translateX(var(--sb-jitter, 2px)) rotate(var(--sb-tilt, 4deg)) scaleY(0.92);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(72px) translateX(var(--sb-drift, 8px)) rotate(var(--sb-rot, 16deg)) scaleY(0.45);
-  }
-}
-
-@keyframes sbShredCollapse {
-  0% {
-    max-height: 160px;
+    max-height: 180px;
     opacity: 1;
   }
-  65% {
-    max-height: 90px;
-    opacity: 0.85;
+  72% {
+    max-height: 110px;
+    opacity: 0.92;
   }
   100% {
     max-height: 0px;
@@ -171,6 +147,44 @@ const ANIMATION_CSS = `
     margin: 0;
     padding-top: 0;
     padding-bottom: 0;
+  }
+}
+
+@keyframes sbDustContentFade {
+  0% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+  55% {
+    opacity: 0.35;
+    filter: blur(1.5px);
+    transform: scale(0.99);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.96);
+  }
+}
+
+@keyframes sbMagicQuillFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-14deg) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(-8deg) scale(1.06);
+  }
+}
+
+@keyframes sbMagicSparkle {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sb-sx, -6px), var(--sb-sy, -10px)) scale(0.2);
   }
 }
 
@@ -270,42 +284,36 @@ const ANIMATION_CSS = `
   animation: sbNewValuePop 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.sb-shredder-container {
+.sb-dust-container {
   position: relative;
   overflow: hidden;
   border-radius: 10px;
-  animation: sbShredCollapse 760ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  min-height: 54px;
+  animation: sbDustCollapse 880ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-.sb-shredder-slot {
-  height: 7px;
+.sb-dust-content-fade {
+  animation: sbDustContentFade 420ms ease-out forwards;
+}
+
+.sb-dust-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #334155 0%, #64748b 50%, #334155 100%);
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(239, 68, 68, 0.32);
-  border-bottom: 1.5px dashed rgba(248, 113, 113, 0.85);
-  animation: sbShredBladePulse 140ms linear infinite;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
 }
 
-.sb-shredder-strips {
-  display: grid;
-  grid-template-columns: repeat(14, 1fr);
-  gap: 3px;
-  padding: 4px 6px 10px;
-  min-height: 46px;
-}
-
-.sb-shredder-strip {
-  height: 42px;
-  border-radius: 2px;
-  background: linear-gradient(
-    180deg,
-    rgba(248, 113, 113, 0.26) 0%,
-    rgba(148, 163, 184, 0.28) 65%,
-    rgba(248, 113, 113, 0.1) 100%
-  );
-  border: 1px solid rgba(239, 68, 68, 0.28);
-  animation: sbShredStripFall 640ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+.sb-magic-quill {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-inline-start: 3px;
+  position: relative;
+  pointer-events: none;
+  animation: sbMagicQuillFloat 340ms ease-in-out infinite;
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.72));
 }
 `;
 

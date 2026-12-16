@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Avatar,
   Box,
@@ -26,6 +26,9 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import FormatQuoteRoundedIcon from '@mui/icons-material/FormatQuoteRounded';
 import TranslateRoundedIcon from '@mui/icons-material/TranslateRounded';
+import AutoFixHighRoundedIcon from '@mui/icons-material/AutoFixHighRounded';
+import { ensureSayyehBanAnimations } from '../components/animations/styles';
+import { getLanguageDirection } from '../languages/supportedLanguages';
 import { useMuiTranslator } from './muiI18n';
 import {
   fetchPoetProfileById,
@@ -58,6 +61,127 @@ export interface RandomPersianPoetryWidgetProps {
 }
 
 /**
+ * قلم سحرآمیز: متن شعر/سخن را برحسب جهت‌دهی زبان (راست‌به‌چپ برای پارسی/RTL و چپ‌به‌راست برای غیرپارسی/LTR) می‌نویسد
+ */
+function MagicQuillSvg({ dir }: { dir: 'rtl' | 'ltr' }) {
+  return (
+    <span
+      className="sb-magic-quill"
+      aria-hidden="true"
+      style={{
+        transform: dir === 'rtl' ? 'scaleX(-1)' : 'none',
+      }}
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <defs>
+          <linearGradient id="sbQuillGrad" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#f59e0b" />
+            <stop offset="55%" stopColor="#fbbf24" />
+            <stop offset="100%" stopColor="#818cf8" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M20.24 3.76a6.002 6.002 0 0 0-8.49 0L5.1 10.41a2 2 0 0 0-.52.93L3.1 17.6a.75.75 0 0 0 .91.9l6.26-1.48a2 2 0 0 0 .93-.52l6.65-6.65a6.002 6.002 0 0 0 0-8.49l2.39 2.4z"
+          fill="url(#sbQuillGrad)"
+          stroke="#fef3c7"
+          strokeWidth="1.1"
+        />
+        <path d="M8.5 15.5 17 7" stroke="#fffbeb" strokeWidth="1.2" strokeLinecap="round" />
+        <circle cx="3.5" cy="19.5" r="1.4" fill="#fbbf24" />
+      </svg>
+    </span>
+  );
+}
+
+interface MagicQuillTextProps {
+  text: string;
+  dir: 'rtl' | 'ltr';
+  runId: string | number;
+  startDelayMs?: number;
+  durationMs?: number;
+  variant?: 'body1' | 'body2' | 'h6' | 'subtitle2' | 'caption';
+  color?: string;
+  sx?: any;
+  instant?: boolean;
+}
+
+function MagicQuillText({
+  text,
+  dir,
+  runId,
+  startDelayMs = 0,
+  durationMs = 1100,
+  variant = 'body1',
+  color,
+  sx,
+  instant = false,
+}: MagicQuillTextProps) {
+  const [visibleCount, setVisibleCount] = useState<number>(instant ? text.length : 0);
+
+  useEffect(() => {
+    ensureSayyehBanAnimations();
+  }, []);
+
+  useEffect(() => {
+    if (instant || !text) {
+      setVisibleCount(text.length);
+      return undefined;
+    }
+
+    setVisibleCount(0);
+    let rafId = 0;
+    let delayTimer: number | undefined;
+
+    const startAnim = () => {
+      const startedAt = performance.now();
+      const totalChars = text.length;
+      const effectiveDuration = Math.max(420, Math.min(2200, durationMs || totalChars * 28));
+
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - startedAt) / effectiveDuration);
+        const nextCount = Math.ceil(progress * totalChars);
+        setVisibleCount(nextCount);
+        if (progress < 1) {
+          rafId = requestAnimationFrame(step);
+        }
+      };
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    if (startDelayMs > 0) {
+      delayTimer = window.setTimeout(startAnim, startDelayMs);
+    } else {
+      startAnim();
+    }
+
+    return () => {
+      if (delayTimer) window.clearTimeout(delayTimer);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [text, runId, startDelayMs, durationMs, instant]);
+
+  const isWriting = !instant && visibleCount > 0 && visibleCount < text.length;
+  const shown = instant ? text : text.slice(0, visibleCount);
+
+  return (
+    <Typography
+      variant={variant}
+      color={color}
+      dir={dir}
+      style={{
+        direction: dir,
+        unicodeBidi: 'plaintext',
+      }}
+      sx={sx}
+    >
+      <span>{shown}</span>
+      {isWriting && <MagicQuillSvg dir={dir} />}
+    </Typography>
+  );
+}
+
+/**
  * ویجت آماده و مشترک نمایش اشعار و سخنان تصادفی بزرگان ایران برای استفاده در تمام فرانت‌اندهای سایه‌بان
  */
 export function RandomPersianPoetryWidget({
@@ -79,11 +203,15 @@ export function RandomPersianPoetryWidget({
   const [loading, setLoading] = useState<boolean>(true);
   const [fullModalWork, setFullModalWork] = useState<RandomPersianPoetryItem | null>(null);
   const [poetModal, setPoetModal] = useState<PoetProfileSummary | null>(null);
+  const [writeRunId, setWriteRunId] = useState<number>(0);
+  const [skipAnimation, setSkipAnimation] = useState<boolean>(false);
+  const loadedRunRef = useRef(0);
 
   const loadRandom = useCallback(
     async (signal?: AbortSignal) => {
       if (!apiBaseUrl) return;
       setLoading(true);
+      setSkipAnimation(false);
       try {
         const res = await fetchRandomPersianPoetry({
           apiBaseUrl,
@@ -94,6 +222,8 @@ export function RandomPersianPoetryWidget({
           signal,
         });
         setItem(res);
+        loadedRunRef.current += 1;
+        setWriteRunId(loadedRunRef.current);
       } catch (err) {
         if ((err as { name?: string })?.name !== 'AbortError') {
           setItem(null);
@@ -128,6 +258,11 @@ export function RandomPersianPoetryWidget({
   const poetImgSrc = useMemo(
     () => resolvePoetImageUrl(apiBaseUrl, item?.primaryImageUrl),
     [apiBaseUrl, item?.primaryImageUrl]
+  );
+
+  const targetLangDir: 'rtl' | 'ltr' = useMemo(
+    () => getLanguageDirection(item?.languageCode || lang),
+    [item?.languageCode, lang]
   );
 
   const handleOpenWork = async () => {
@@ -188,7 +323,11 @@ export function RandomPersianPoetryWidget({
                   icon={<TranslateRoundedIcon fontSize="small" />}
                   label={
                     item.showTranslation
-                      ? mt('poetry_bilingual_rule_badge', 'نمایش هم‌زمان پارسی + زبان کشور', 'Dual Mode: Persian + Country Language')
+                      ? mt(
+                          'poetry_bilingual_rule_badge',
+                          `نمایش هم‌زمان پارسی + ترجمه (${(item.languageCode || lang).toUpperCase()})`,
+                          `Dual Mode: Persian + ${(item.languageCode || lang).toUpperCase()}`
+                        )
                       : mt('poetry_iran_rule_badge', 'حالت نمایش پارسی (ایران)', 'Persian-Only Mode (Iran)')
                   }
                 />
@@ -214,6 +353,23 @@ export function RandomPersianPoetryWidget({
                   {mt('poetry_kind_quote', 'سخن بزرگان', 'Wisdom')}
                 </ToggleButton>
               </ToggleButtonGroup>
+
+              <Tooltip title={mt('poetry_magic_pen_replay', 'بازنویسی با قلم سحرآمیز', 'Replay Magic Quill')}>
+                <span>
+                  <IconButton
+                    size="small"
+                    color="warning"
+                    disabled={loading || !item}
+                    onClick={() => {
+                      setSkipAnimation(false);
+                      loadedRunRef.current += 1;
+                      setWriteRunId(loadedRunRef.current);
+                    }}
+                  >
+                    <AutoFixHighRoundedIcon fontSize="small" />
+                  </IconButton>
+                </span>
+              </Tooltip>
 
               <Tooltip title={mt('poetry_widget_next_random', 'تصادفی جدید', 'Next Random')}>
                 <span>
@@ -310,10 +466,16 @@ export function RandomPersianPoetryWidget({
 
               <Divider />
 
-              {/* متن اصیل پارسی (کلیک برای مشاهده باقی شعر) */}
+              {/* متن اصیل پارسی با قلم سحرآمیز (راست به چپ) */}
               <Box
                 dir="rtl"
-                onClick={() => void handleOpenWork()}
+                onClick={() => {
+                  if (!skipAnimation) {
+                    setSkipAnimation(true);
+                  } else {
+                    void handleOpenWork();
+                  }
+                }}
                 sx={{
                   cursor: 'pointer',
                   p: compact ? 1.5 : 2,
@@ -339,7 +501,7 @@ export function RandomPersianPoetryWidget({
 
                 {featuredVerses.length > 0 ? (
                   <Stack spacing={1.25}>
-                    {featuredVerses.map((v) => (
+                    {featuredVerses.map((v, vIdx) => (
                       <Box
                         key={v.verseId}
                         sx={{
@@ -349,27 +511,51 @@ export function RandomPersianPoetryWidget({
                           textAlign: 'center',
                         }}
                       >
-                        <Typography variant={compact ? 'body1' : 'h6'} sx={{ fontWeight: 500, lineHeight: 1.9 }}>
-                          {v.hemistich1Fa}
-                        </Typography>
+                        <MagicQuillText
+                          text={v.hemistich1Fa || ''}
+                          dir="rtl"
+                          runId={`${writeRunId}-h1-${v.verseId}`}
+                          startDelayMs={vIdx * 950}
+                          durationMs={900}
+                          instant={skipAnimation}
+                          variant={compact ? 'body1' : 'h6'}
+                          sx={{ fontWeight: 500, lineHeight: 1.9 }}
+                        />
                         {v.hemistich2Fa ? (
-                          <Typography variant={compact ? 'body1' : 'h6'} sx={{ fontWeight: 500, lineHeight: 1.9 }}>
-                            {v.hemistich2Fa}
-                          </Typography>
+                          <MagicQuillText
+                            text={v.hemistich2Fa}
+                            dir="rtl"
+                            runId={`${writeRunId}-h2-${v.verseId}`}
+                            startDelayMs={vIdx * 950 + 520}
+                            durationMs={900}
+                            instant={skipAnimation}
+                            variant={compact ? 'body1' : 'h6'}
+                            sx={{ fontWeight: 500, lineHeight: 1.9 }}
+                          />
                         ) : null}
                       </Box>
                     ))}
                   </Stack>
                 ) : (
-                  <Typography variant="body1" sx={{ textAlign: 'center', lineHeight: 1.9 }}>
-                    {item.previewFa}
-                  </Typography>
+                  <MagicQuillText
+                    text={item.previewFa || ''}
+                    dir="rtl"
+                    runId={`${writeRunId}-prev`}
+                    durationMs={1200}
+                    instant={skipAnimation}
+                    variant="body1"
+                    sx={{ textAlign: 'center', lineHeight: 1.9 }}
+                  />
                 )}
 
-                {/* نمایش همزمان ترجمه زبان کشور کاربر در صورت غیرایرانی بودن */}
+                {/* نمایش همزمان ترجمه با قلم سحرآمیز برحسب جهت‌دهی زبان انتخابی (چپ‌به‌راست یا راست‌به‌چپ) */}
                 {item.showTranslation ? (
                   <Box
-                    dir={isRtl ? 'rtl' : 'ltr'}
+                    dir={targetLangDir}
+                    style={{
+                      direction: targetLangDir,
+                      textAlign: targetLangDir === 'rtl' ? 'right' : 'left',
+                    }}
                     sx={{ mt: 2, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}
                   >
                     <Typography
@@ -380,20 +566,43 @@ export function RandomPersianPoetryWidget({
                       {mt('poetry_widget_translation', 'ترجمه به زبان انتخابی', 'Translation in Your Language')} ({item.languageCode.toUpperCase()})
                     </Typography>
                     {item.titleLocalized ? (
-                      <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                        {item.titleLocalized}
-                      </Typography>
+                      <MagicQuillText
+                        text={item.titleLocalized}
+                        dir={targetLangDir}
+                        runId={`${writeRunId}-tr-title`}
+                        startDelayMs={featuredVerses.length * 700}
+                        durationMs={750}
+                        instant={skipAnimation}
+                        variant="subtitle2"
+                        sx={{ fontWeight: 600, mb: 0.5 }}
+                      />
                     ) : null}
                     {featuredVerses.some((v) => v.hemistich1Localized) ? (
-                      featuredVerses.map((v) => (
-                        <Typography key={`tr-${v.verseId}`} variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
-                          {[v.hemistich1Localized, v.hemistich2Localized].filter(Boolean).join(' / ')}
-                        </Typography>
+                      featuredVerses.map((v, vIdx) => (
+                        <MagicQuillText
+                          key={`tr-${v.verseId}`}
+                          text={[v.hemistich1Localized, v.hemistich2Localized].filter(Boolean).join(' / ')}
+                          dir={targetLangDir}
+                          runId={`${writeRunId}-tr-v-${v.verseId}`}
+                          startDelayMs={featuredVerses.length * 750 + 350 + vIdx * 650}
+                          durationMs={950}
+                          instant={skipAnimation}
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ lineHeight: 1.7 }}
+                        />
                       ))
                     ) : item.previewLocalized ? (
-                      <Typography variant="body2" color="text.secondary">
-                        {item.previewLocalized}
-                      </Typography>
+                      <MagicQuillText
+                        text={item.previewLocalized}
+                        dir={targetLangDir}
+                        runId={`${writeRunId}-tr-prev`}
+                        startDelayMs={featuredVerses.length * 750 + 350}
+                        durationMs={950}
+                        instant={skipAnimation}
+                        variant="body2"
+                        color="text.secondary"
+                      />
                     ) : null}
                   </Box>
                 ) : null}

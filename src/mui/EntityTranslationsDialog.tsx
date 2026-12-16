@@ -53,6 +53,7 @@ import {
   normalizeLanguageSearchText,
 } from '../languages/translationLanguageOptions';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
+import { getLanguageDirection } from '../languages/supportedLanguages';
 import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
 import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
 import { LanguageRecord } from './useLanguages';
@@ -347,6 +348,14 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
     }
     return out;
   }, [extraFields, existing]);
+
+  const activeTargetDir: 'rtl' | 'ltr' = useMemo(() => {
+    const code = normalizeLanguageCode(selectedLang ?? activeLang, '');
+    if (code) {
+      return langMetaMap.get(code)?.textDirection || getLanguageDirection(code);
+    }
+    return currentUiLang === 'fa' ? 'rtl' : 'ltr';
+  }, [selectedLang, activeLang, langMetaMap, currentUiLang]);
 
   const formik = useFormik<Record<string, any>>({
     enableReinitialize: true,
@@ -1350,11 +1359,13 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                     {pagedExistingTranslations.map((item) => {
                       const code = normalizeLanguageCode(item.languageCode, '');
                       const langMeta = langMetaMap.get(code);
+                      const itemDir: 'rtl' | 'ltr' =
+                        langMeta?.textDirection || getLanguageDirection(code);
                       const hasContent = hasTranslationItemContent(item, extraFields);
                       const canDelete = allowDeleteApproved || !item.isApproved || !hasContent;
                       return (
                         <ListItemButton
-                          key={item.translationID || code}
+                          key={item.translationID || item.translationId || code}
                           selected={code === activeLang}
                           onClick={() => {
                             setSelectedLang(code);
@@ -1366,44 +1377,76 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                         >
                           <ListItemText
                             primary={
-                              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                                <LanguageFlag
-                                  languageCode={code}
-                                  iranFlagSrc={iranFlagSrc}
-                                  width={20}
-                                  height={15}
-                                />
-                                <Chip size="small" label={code.toUpperCase()} color="primary" />
-                                {!hasContent && (
+                              <Stack spacing={0.5} sx={{ width: '100%' }}>
+                                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                                  <LanguageFlag
+                                    languageCode={code}
+                                    iranFlagSrc={iranFlagSrc}
+                                    width={20}
+                                    height={15}
+                                  />
+                                  <Chip size="small" label={code.toUpperCase()} color="primary" />
+                                  {!hasContent && (
+                                    <Chip
+                                      size="small"
+                                      label={mt('sb_trans_badge_empty', 'خالی / ناقص', 'Empty / Incomplete')}
+                                      color="error"
+                                      variant="outlined"
+                                    />
+                                  )}
+                                  {hasContent && item.isApproved === false && (
+                                    <Chip
+                                      size="small"
+                                      label={mt('sb_trans_badge_unapproved', 'تأییدنشده', 'Unapproved')}
+                                      color="warning"
+                                      variant="outlined"
+                                    />
+                                  )}
+                                  {langMeta?.nativeName && (
+                                    <Typography variant="caption" color="text.secondary">
+                                      {langMeta.nativeName}
+                                    </Typography>
+                                  )}
                                   <Chip
                                     size="small"
-                                    label={mt('sb_trans_badge_empty', 'خالی / ناقص', 'Empty / Incomplete')}
-                                    color="error"
                                     variant="outlined"
+                                    label={itemDir.toUpperCase()}
+                                    sx={{ height: 18, fontSize: '0.65rem' }}
                                   />
-                                )}
-                                {hasContent && item.isApproved === false && (
-                                  <Chip
-                                    size="small"
-                                    label={mt('sb_trans_badge_unapproved', 'تأییدنشده', 'Unapproved')}
-                                    color="warning"
-                                    variant="outlined"
-                                  />
-                                )}
-                                {langMeta?.nativeName && (
-                                  <Typography variant="caption" color="text.secondary">
-                                    {langMeta.nativeName}
-                                  </Typography>
-                                )}
+                                </Stack>
                                 <Typography
                                   variant="body2"
+                                  dir={itemDir}
+                                  style={{
+                                    direction: itemDir,
+                                    textAlign: itemDir === 'rtl' ? 'right' : 'left',
+                                    unicodeBidi: 'plaintext',
+                                  }}
                                   sx={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}
                                 >
                                   {item.title || '—'}
                                 </Typography>
                               </Stack>
                             }
-                            secondary={item.description || ''}
+                            secondary={
+                              item.description ? (
+                                <Typography
+                                  component="span"
+                                  variant="caption"
+                                  color="text.secondary"
+                                  dir={itemDir}
+                                  style={{
+                                    display: 'block',
+                                    direction: itemDir,
+                                    textAlign: itemDir === 'rtl' ? 'right' : 'left',
+                                    unicodeBidi: 'plaintext',
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  {item.description}
+                                </Typography>
+                              ) : undefined
+                            }
                           />
                           {onDeleteTranslation && item.translationID && (
                             <Tooltip
@@ -1506,12 +1549,23 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 required={requireTitle}
                 name="title"
                 label={t('common_title')}
+                dir={activeTargetDir}
                 value={formik.values.title}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
                 error={Boolean(formik.touched.title && formik.errors.title)}
                 helperText={formik.touched.title && formik.errors.title ? String(formik.errors.title) : undefined}
-                slotProps={{ htmlInput: { maxLength: 200 } }}
+                slotProps={{
+                  htmlInput: {
+                    maxLength: 200,
+                    dir: activeTargetDir,
+                    style: {
+                      direction: activeTargetDir,
+                      textAlign: activeTargetDir === 'rtl' ? 'right' : 'left',
+                      unicodeBidi: 'plaintext',
+                    },
+                  },
+                }}
               />
               <TextField
                 fullWidth
@@ -1519,6 +1573,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 rows={2}
                 name="description"
                 label={t('common_description')}
+                dir={activeTargetDir}
                 value={formik.values.description}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -1528,7 +1583,17 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                     ? String(formik.errors.description)
                     : undefined
                 }
-                slotProps={{ htmlInput: { maxLength: 500 } }}
+                slotProps={{
+                  htmlInput: {
+                    maxLength: 500,
+                    dir: activeTargetDir,
+                    style: {
+                      direction: activeTargetDir,
+                      textAlign: activeTargetDir === 'rtl' ? 'right' : 'left',
+                      unicodeBidi: 'plaintext',
+                    },
+                  },
+                }}
               />
               {extraFields.map((field) => (
                 <TextField
@@ -1538,6 +1603,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                   rows={field.rows ?? 3}
                   name={field.name}
                   label={field.label}
+                  dir={activeTargetDir}
                   value={formik.values[field.name] ?? ''}
                   onChange={formik.handleChange}
                   onBlur={formik.handleBlur}
@@ -1547,7 +1613,17 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                       ? String(formik.errors[field.name])
                       : undefined
                   }
-                  slotProps={field.maxLength ? { htmlInput: { maxLength: field.maxLength } } : undefined}
+                  slotProps={{
+                    htmlInput: {
+                      ...(field.maxLength ? { maxLength: field.maxLength } : {}),
+                      dir: activeTargetDir,
+                      style: {
+                        direction: activeTargetDir,
+                        textAlign: activeTargetDir === 'rtl' ? 'right' : 'left',
+                        unicodeBidi: 'plaintext',
+                      },
+                    },
+                  }}
                 />
               ))}
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
