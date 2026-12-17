@@ -346,3 +346,20 @@ export {
   type PoetProfileSummary,
   type PoetryFetchOptions,
 } from './utilities/poetryApi';
+
+// Countries, CountryLanguages, TimeZones & PhoneCodes shared API client
+export {
+  resolveLanguageApiBaseUrl,
+  fetchCountries,
+  searchCountriesRemote,
+  fetchCountryLanguages,
+  fetchCountryTimeZones,
+  fetchCountryPhoneCodes,
+  fetchLanguagesWithCountries,
+  getTimeZoneUtcOffsetLabel,
+  type CountrySpokenLanguageItem,
+  type CountryInfoItem,
+  type CountryTimeZoneItem,
+  type CountryPhoneCodeItem,
+  type LanguageWithCountryItem,
+} from './languages/countryApi';

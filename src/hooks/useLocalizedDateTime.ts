@@ -38,15 +38,24 @@ export function useLocalizedDateTime(
  */
 export function useLiveClock(
   lang = 'fa',
-  intervalMs = 1000,
+  intervalMsOrOptions: number | LocalizedDateTimeOptions = 1000,
   options?: LocalizedDateTimeOptions
 ) {
+  const resolvedIntervalMs =
+    typeof intervalMsOrOptions === 'number' && Number.isFinite(intervalMsOrOptions) && intervalMsOrOptions >= 100
+      ? intervalMsOrOptions
+      : 1000;
+  const resolvedOptions =
+    typeof intervalMsOrOptions === 'object' && intervalMsOrOptions !== null
+      ? intervalMsOrOptions
+      : options;
+
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), intervalMs);
+    const timer = setInterval(() => setNow(new Date()), resolvedIntervalMs);
     return () => clearInterval(timer);
-  }, [intervalMs]);
+  }, [resolvedIntervalMs]);
 
-  return useLocalizedDateTime(now, lang, options);
+  return useLocalizedDateTime(now, lang, resolvedOptions);
 }

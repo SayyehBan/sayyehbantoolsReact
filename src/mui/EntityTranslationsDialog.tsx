@@ -83,6 +83,9 @@ export interface SharedEntityTranslationsDialogProps {
   isFetching?: boolean;
   saving?: boolean;
   requireTitle?: boolean;
+  descriptionMaxLength?: number;
+  sourceContent?: Record<string, any>;
+  activeLanguage?: string;
   extraFields?: TranslationExtraField[];
   /**
    * Controlled Boolean for language dropdown:
@@ -142,6 +145,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   isFetching = false,
   saving = false,
   requireTitle = true,
+  descriptionMaxLength = 500,
+  sourceContent,
+  activeLanguage: _activeLanguage,
   extraFields = [],
   showAllLanguages,
   defaultShowAllLanguages = false,
@@ -397,10 +403,15 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         });
       }
 
-      if (desc.length > 500) {
+      if (descriptionMaxLength > 0 && desc.length > descriptionMaxLength) {
         errors.description = t('validation_max_length', {
-          max: 500,
-          defaultValue: mt('sb_validation_max_length', 'حداکثر طول مجاز ۵۰۰ کاراکتر است.', 'Maximum allowed length is 500 characters.'),
+          max: descriptionMaxLength,
+          defaultValue: mt(
+            'sb_validation_max_length_param',
+            `حداکثر طول مجاز ${descriptionMaxLength} کاراکتر است.`,
+            `Maximum allowed length is ${descriptionMaxLength} characters.`,
+            { max: descriptionMaxLength }
+          ),
         });
       }
 
@@ -555,8 +566,23 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         map.set(formLang, { code: formLang, title: formTitle, description: formDesc, extra });
       }
     }
+    if (sourceContent) {
+      const srcCode = normalizeLanguageCode(sourceContent.languageCode || 'fa', 'fa');
+      const srcTitle = String(sourceContent.title || '').trim();
+      const srcDesc = String(sourceContent.description || '').trim();
+      const srcExtra: Record<string, string> = {};
+      let hasSrcExtra = false;
+      for (const f of extraFields) {
+        const v = String(sourceContent[f.name] || '').trim();
+        srcExtra[f.name] = v;
+        if (v) hasSrcExtra = true;
+      }
+      if ((srcTitle || srcDesc || hasSrcExtra) && !map.has(srcCode)) {
+        map.set(srcCode, { code: srcCode, title: srcTitle, description: srcDesc, extra: srcExtra });
+      }
+    }
     return Array.from(map.values());
-  }, [translations, extraFields, formik.values]);
+  }, [translations, extraFields, formik.values, sourceContent]);
 
   useEffect(() => {
     if (!batchSourceLang || !batchSourceEntries.some((s) => s.code === batchSourceLang)) {

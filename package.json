@@ -1,6 +1,6 @@
 {
   "name": "@sayyehban/sayyehbantools",
-  "version": "6.3.2",
+  "version": "6.3.3",
   "description": "Comprehensive React UI components, animated CRUD interactions, Shahanshahi & multi-locale date/time utilities, and SayehBan helper tools.",
   "license": "MIT",
   "author": "SayyehBan",
@@ -59,7 +59,7 @@
     "react-country-flag": ">=3.1.0",
     "react-dom": ">=19.3.1",
     "react-i18next": ">=18.0.3",
-    "react-router-dom": ">=7.18.7",
+    "react-router-dom": ">=7.18.8",
     "react-toastify": ">=11.2.0",
     "stylis": ">=4.4.0",
     "stylis-plugin-rtl": ">=2.1.1"
@@ -129,7 +129,7 @@
     "react-country-flag": "^3.1.0",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "react-toastify": "^11.2.0",
     "stylis": "^4.4.0",
     "stylis-plugin-rtl": "^2.1.1",

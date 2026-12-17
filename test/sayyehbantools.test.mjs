@@ -66,6 +66,12 @@ import {
   createStandardFrontendCodes,
   classifyDiagnosticOrigin,
   packageDiagnosticsBridge,
+  resolveLanguageApiBaseUrl,
+  fetchCountries,
+  fetchCountryTimeZones,
+  fetchCountryPhoneCodes,
+  fetchLanguagesWithCountries,
+  getTimeZoneUtcOffsetLabel,
 } from '../dist/index.mjs';
 
 describe('Languages & String Extensions', () => {
@@ -534,5 +540,30 @@ describe('Online Diagnostics & Origin Classification', () => {
       localizeAuditText('Full Ocelot reload (24 active routes)', { languageCode: 'fa' }),
       'بازخوانی کامل Ocelot (24 مسیر فعال)'
     );
+  });
+
+  it('fetches countries, timezones, phone codes, and languages with countries from API_Language', async () => {
+    assert.equal(resolveLanguageApiBaseUrl('', 'http://localhost:8095/', 'language'), 'http://localhost:8095/language');
+    assert.match(getTimeZoneUtcOffsetLabel('Asia/Tehran'), /^UTC/);
+
+    const calls = [];
+    const mockFetch = async (url) => {
+      calls.push(String(url));
+      return { ok: true, json: async () => [{ countryNameId: 103, countryCode: 'IR', phoneCode: '+98', timeZoneId: 'Asia/Tehran' }] };
+    };
+
+    const countries = await fetchCountries('http://localhost:8104', { languageCode: 'fa', fetcher: mockFetch });
+    const tzs = await fetchCountryTimeZones('http://localhost:8104', { languageCode: 'fa', countryCode: 'IR', fetcher: mockFetch });
+    const phones = await fetchCountryPhoneCodes('http://localhost:8104', { languageCode: 'fa', fetcher: mockFetch });
+    const langs = await fetchLanguagesWithCountries('http://localhost:8104', { languageCode: 'fa', fetcher: mockFetch });
+
+    assert.equal(countries.length, 1);
+    assert.equal(tzs[0].timeZoneId, 'Asia/Tehran');
+    assert.equal(phones[0].phoneCode, '+98');
+    assert.equal(langs.length, 1);
+    assert.ok(calls[0].includes('api/Countries/GetAll'));
+    assert.ok(calls[1].includes('api/Countries/GetTimeZones'));
+    assert.ok(calls[2].includes('api/Countries/GetPhoneCodes'));
+    assert.ok(calls[3].includes('api/LanguagesCode/GetWithCountries'));
   });
 });
