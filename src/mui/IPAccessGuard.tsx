@@ -102,13 +102,24 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
       let allowed = true;
       if (resolvedIp) {
         try {
-          const res = await fetchFn(
-            `${cleanBase}/IPRestrictions/CheckIPAccess?ip=${encodeURIComponent(resolvedIp)}`,
-            { headers: hdrs }
+          const checkUrl = new URL(
+            `${cleanBase}/IPRestrictions/CheckIPAccess`,
+            typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
           );
-          const data = (await res.json()) as IPAccessCheckResult;
+          checkUrl.searchParams.set('ip', resolvedIp);
+          if (geo?.countryCode) {
+            checkUrl.searchParams.set('countryCode', geo.countryCode);
+          }
+          const res = await fetchFn(checkUrl.toString(), { headers: hdrs });
+          const data = (await res.json().catch(() => null)) as IPAccessCheckResult | null;
           if (cancelled) return;
-          if (!res.ok || !data.isAllowed || !data.isActive || !data.isVisible) {
+          const explicitlyBlocked =
+            res.status === 403 ||
+            (res.ok &&
+              data !== null &&
+              typeof data.isAllowed === 'boolean' &&
+              (!data.isAllowed || !data.isActive || !data.isVisible));
+          if (explicitlyBlocked && data) {
             allowed = false;
             setBlockedResult(data);
           } else {
