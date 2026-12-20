@@ -40,9 +40,11 @@ import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded';
 import FormatClearRoundedIcon from '@mui/icons-material/FormatClearRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import { useMuiTranslator } from './muiI18n';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { SayyehBanPagination } from './SayyehBanPagination';
+import { PaperShredder } from '../components/animations/PaperShredder';
 
 export interface RichEditorMediaItem {
   mediaId?: number | string;
@@ -55,6 +57,7 @@ export interface RichEditorMediaItem {
   mimeType?: string;
   fileSizeBytes?: number;
   imageUrl: string;
+  isUsed?: boolean;
 }
 
 export interface RichEditorUploadResult {
@@ -92,6 +95,8 @@ export interface SayyehBanRichEditorProps {
   }) => Promise<RichEditorMediaPageResult>;
   /** Accept attribute for image upload input */
   acceptImageTypes?: string;
+  /** Optional handler to permanently delete an unused media item */
+  onDeleteMediaItem?: (item: RichEditorMediaItem) => Promise<boolean | void>;
 }
 
 function escapeHtmlAttr(value: string): string {
@@ -117,6 +122,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   onUploadImage,
   onFetchMediaLibrary,
   acceptImageTypes = 'image/png,image/jpeg,image/webp,image/gif',
+  onDeleteMediaItem,
 }) => {
   const normalizedLang = normalizeLanguageCode(languageCode, 'fa');
   const { mt } = useMuiTranslator(normalizedLang, normalizedLang === 'fa' ? 'rtl' : 'ltr');
@@ -144,6 +150,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   const [galleryLoading, setGalleryLoading] = useState(false);
   const [galleryItems, setGalleryItems] = useState<RichEditorMediaItem[]>([]);
   const [galleryTotal, setGalleryTotal] = useState(0);
+  const [shreddingMediaKey, setShreddingMediaKey] = useState<string | null>(null);
 
   // Sync incoming value when changed externally
   useEffect(() => {
@@ -703,39 +710,107 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
               </Alert>
             ) : (
               <Grid container spacing={1.5}>
-                {galleryItems.map((item, idx) => (
-                  <Grid key={String(item.mediaId || item.id || item.streamId || idx)} size={{ xs: 6, sm: 4, md: 3 }}>
-                    <Card variant="outlined" sx={{ height: '100%' }}>
-                      <CardActionArea
-                        onClick={() => {
-                          handleInsertImage(item.imageUrl, item.altText || item.title || item.originalFileName);
-                          setGalleryOpen(false);
-                        }}
-                        sx={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
-                      >
-                        <CardMedia
-                          component="img"
-                          height={120}
-                          image={item.imageUrl}
-                          alt={item.altText || item.originalFileName || 'media'}
-                          sx={{ objectFit: 'cover', bgcolor: 'action.hover' }}
-                        />
-                        <CardContent sx={{ p: 1, flexGrow: 1 }}>
-                          <Typography variant="caption" noWrap sx={{ display: 'block', fontWeight: 600 }}>
-                            {item.title || item.originalFileName || `#${item.mediaId || idx + 1}`}
-                          </Typography>
-                          {item.fileSizeBytes ? (
-                            <Chip
-                              size="small"
-                              label={`${Math.max(1, Math.round(item.fileSizeBytes / 1024))} KB`}
-                              sx={{ mt: 0.5, height: 18, fontSize: 10 }}
+                {galleryItems.map((item, idx) => {
+                  const itemKey = String(item.mediaId || item.id || item.streamId || idx);
+                  const isShredding = shreddingMediaKey === itemKey;
+                  const isUsed = Boolean(item.isUsed);
+                  return (
+                    <Grid key={itemKey} size={{ xs: 6, sm: 4, md: 3 }}>
+                      <PaperShredder shredding={isShredding}>
+                        <Card variant="outlined" sx={{ height: '100%', position: 'relative' }}>
+                          {onDeleteMediaItem && (
+                            <Tooltip
+                              title={
+                                isUsed
+                                  ? mt('rich_editor_media_in_use', 'در حال استفاده - قابل حذف نیست', 'In use - cannot delete')
+                                  : mt('rich_editor_media_delete_unused', 'حذف تصویر استفاده‌نشده', 'Delete unused image')
+                              }
+                            >
+                              <span
+                                style={{
+                                  position: 'absolute',
+                                  top: 6,
+                                  left: 6,
+                                  zIndex: 2,
+                                }}
+                              >
+                                <IconButton
+                                  size="small"
+                                  color={isUsed ? 'default' : 'error'}
+                                  disabled={isUsed || isShredding}
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    setShreddingMediaKey(itemKey);
+                                    try {
+                                      const deleted = await onDeleteMediaItem(item);
+                                      if (deleted !== false) {
+                                        setTimeout(() => {
+                                          setGalleryItems((prev) =>
+                                            prev.filter((g, gIdx) => String(g.mediaId || g.id || g.streamId || gIdx) !== itemKey)
+                                          );
+                                          setGalleryTotal((prev) => Math.max(0, prev - 1));
+                                          setShreddingMediaKey(null);
+                                        }, 550);
+                                        return;
+                                      }
+                                    } catch {
+                                      // Handled by caller
+                                    }
+                                    setShreddingMediaKey(null);
+                                  }}
+                                  sx={{
+                                    bgcolor: 'rgba(15, 23, 42, 0.72)',
+                                    backdropFilter: 'blur(4px)',
+                                    '&:hover': { bgcolor: 'rgba(220, 38, 38, 0.85)', color: '#fff' },
+                                  }}
+                                >
+                                  <DeleteOutlineRoundedIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
+                          <CardActionArea
+                            onClick={() => {
+                              handleInsertImage(item.imageUrl, item.altText || item.title || item.originalFileName);
+                              setGalleryOpen(false);
+                            }}
+                            sx={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
+                          >
+                            <CardMedia
+                              component="img"
+                              height={120}
+                              image={item.imageUrl}
+                              alt={item.altText || item.originalFileName || 'media'}
+                              sx={{ objectFit: 'cover', bgcolor: 'action.hover' }}
                             />
-                          ) : null}
-                        </CardContent>
-                      </CardActionArea>
-                    </Card>
-                  </Grid>
-                ))}
+                            <CardContent sx={{ p: 1, flexGrow: 1 }}>
+                              <Typography variant="caption" noWrap sx={{ display: 'block', fontWeight: 600 }}>
+                                {item.title || item.originalFileName || `#${item.mediaId || idx + 1}`}
+                              </Typography>
+                              <Stack direction="row" spacing={0.5} sx={{ mt: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
+                                {item.fileSizeBytes ? (
+                                  <Chip
+                                    size="small"
+                                    label={`${Math.max(1, Math.round(item.fileSizeBytes / 1024))} KB`}
+                                    sx={{ height: 18, fontSize: 10 }}
+                                  />
+                                ) : null}
+                                {isUsed && (
+                                  <Chip
+                                    size="small"
+                                    color="info"
+                                    label={mt('rich_editor_media_in_use_badge', 'استفاده‌شده', 'In use')}
+                                    sx={{ height: 18, fontSize: 10 }}
+                                  />
+                                )}
+                              </Stack>
+                            </CardContent>
+                          </CardActionArea>
+                        </Card>
+                      </PaperShredder>
+                    </Grid>
+                  );
+                })}
               </Grid>
             )}
 

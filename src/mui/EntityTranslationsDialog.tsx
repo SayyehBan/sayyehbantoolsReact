@@ -58,6 +58,7 @@ import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { getLanguageDirection } from '../languages/supportedLanguages';
 import { errorMessage, successMessage, warningMessage } from '../utilities/messages';
 import { packageDiagnosticsBridge } from '../diagnostics/originClassifier';
+import { SayyehBanRichEditor, type SayyehBanRichEditorProps } from './SayyehBanRichEditor';
 import { LanguageRecord } from './useLanguages';
 import { LanguageFlag } from './LanguageFlag';
 import { useMuiTranslator } from './muiI18n';
@@ -110,6 +111,11 @@ export interface SharedEntityTranslationsDialogProps {
   gatewayUrl?: string;
   languagePrefix?: string;
   token?: string | null;
+  /** Render description field as rich text editor with image upload & gallery support */
+  descriptionRichEditor?: boolean;
+  onUploadDescriptionImage?: SayyehBanRichEditorProps['onUploadImage'];
+  onFetchDescriptionMediaLibrary?: SayyehBanRichEditorProps['onFetchMediaLibrary'];
+  onDeleteDescriptionMediaItem?: SayyehBanRichEditorProps['onDeleteMediaItem'];
 }
 
 const TOP_BATCH_LANGS = ['fa', 'en', 'ar', 'tr', 'de', 'fr', 'es', 'ru', 'zh', 'ja'];
@@ -164,6 +170,10 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   gatewayUrl,
   languagePrefix,
   token,
+  descriptionRichEditor = false,
+  onUploadDescriptionImage,
+  onFetchDescriptionMediaLibrary,
+  onDeleteDescriptionMediaItem,
 }) => {
   const { t, i18n } = useTranslation();
   const currentUiLang = normalizeLanguageCode(i18n.language);
@@ -1647,36 +1657,57 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                   },
                 }}
               />
-              <TextField
-                fullWidth
-                multiline
-                rows={3}
-                name="description"
-                label={t('common_description')}
-                value={formik.values.description}
-                onChange={formik.handleChange}
-                onBlur={formik.handleBlur}
-                error={Boolean(formik.touched.description && formik.errors.description)}
-                helperText={
-                  formik.touched.description && formik.errors.description
-                    ? String(formik.errors.description)
-                    : descriptionMaxLength > 0
-                      ? `${String(formik.values.description || '').length} / ${descriptionMaxLength}`
+              {descriptionRichEditor ? (
+                <SayyehBanRichEditor
+                  label={t('common_description')}
+                  value={String(formik.values.description || '')}
+                  onChange={(nextHtml) => formik.setFieldValue('description', nextHtml)}
+                  languageCode={selectedLang || currentUiLang}
+                  dir={activeTargetDir}
+                  maxLength={descriptionMaxLength > 0 ? descriptionMaxLength : 4000}
+                  minHeight={180}
+                  error={Boolean(formik.touched.description && formik.errors.description)}
+                  helperText={
+                    formik.touched.description && formik.errors.description
+                      ? String(formik.errors.description)
                       : undefined
-                }
-                sx={{ '& textarea': { resize: 'vertical', minHeight: 72 } }}
-                slotProps={{
-                  htmlInput: {
-                    ...(descriptionMaxLength > 0 ? { maxLength: descriptionMaxLength } : {}),
-                    dir: activeTargetDir,
-                    style: {
-                      direction: activeTargetDir,
-                      textAlign: activeTargetDir === 'rtl' ? 'right' : 'left',
-                      unicodeBidi: 'plaintext',
+                  }
+                  onUploadImage={onUploadDescriptionImage}
+                  onFetchMediaLibrary={onFetchDescriptionMediaLibrary}
+                  onDeleteMediaItem={onDeleteDescriptionMediaItem}
+                />
+              ) : (
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={3}
+                  name="description"
+                  label={t('common_description')}
+                  value={formik.values.description}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={Boolean(formik.touched.description && formik.errors.description)}
+                  helperText={
+                    formik.touched.description && formik.errors.description
+                      ? String(formik.errors.description)
+                      : descriptionMaxLength > 0
+                        ? `${String(formik.values.description || '').length} / ${descriptionMaxLength}`
+                        : undefined
+                  }
+                  sx={{ '& textarea': { resize: 'vertical', minHeight: 72 } }}
+                  slotProps={{
+                    htmlInput: {
+                      ...(descriptionMaxLength > 0 ? { maxLength: descriptionMaxLength } : {}),
+                      dir: activeTargetDir,
+                      style: {
+                        direction: activeTargetDir,
+                        textAlign: activeTargetDir === 'rtl' ? 'right' : 'left',
+                        unicodeBidi: 'plaintext',
+                      },
                     },
-                  },
-                }}
-              />
+                  }}
+                />
+              )}
               {extraFields.map((field) => (
                 <TextField
                   key={field.name}
