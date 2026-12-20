@@ -32,6 +32,10 @@ export interface CountryInfoItem {
   defaultLanguageName?: string | null;
   defaultLanguageNativeName?: string | null;
   textDirection?: 'rtl' | 'ltr' | string;
+  primaryDayOffWeekRow?: number;
+  weekendWeekRows?: string | null;
+  useNativeDigits?: boolean;
+  excludeArabicOccasions?: boolean;
   spokenLanguagesJson?: string | null;
   spokenLanguages?: CountrySpokenLanguageItem[];
   isApproved?: boolean;
@@ -213,7 +217,7 @@ export async function fetchCountriesByIds(
       ...(opts.headers || {}),
     },
     body: JSON.stringify({
-      countryIds: uniqueIds,
+      ids: uniqueIds,
       languageCode: opts.languageCode || 'fa',
     }),
   });

@@ -173,7 +173,7 @@ export const SayyehBanCountrySelect: React.FC<SayyehBanCountrySelectProps> = ({
       )}
       renderTriggerValue={(c) =>
         c ? (
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0, overflow: 'hidden' }}>
             <CountryFlag
               countryCode={c.countryCode}
               languageCode={c.defaultLanguageCode}
@@ -181,11 +181,11 @@ export const SayyehBanCountrySelect: React.FC<SayyehBanCountrySelectProps> = ({
               width={compact ? 22 : 26}
               height={compact ? 16 : 18}
             />
-            <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+            <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 0 }} noWrap>
               {c.countryName || c.nativeName}
             </Typography>
             {showCalendarBadge && c.defaultCalendarType && (
-              <Typography variant="caption" color="text.secondary" noWrap>
+              <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0 }}>
                 ({c.defaultCalendarType})
               </Typography>
             )}
@@ -283,7 +283,8 @@ export const SayyehBanCountrySelect: React.FC<SayyehBanCountrySelectProps> = ({
       helperText={helperText}
       loading={externalLoading || fetching}
       languageCode={activeLang}
-      menuMinWidth={320}
+      menuMinWidth={420}
+      menuMaxHeight={380}
       sx={sx}
     />
   );

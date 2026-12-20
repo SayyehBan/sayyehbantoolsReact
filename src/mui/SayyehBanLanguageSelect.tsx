@@ -347,6 +347,8 @@ export const SayyehBanLanguageSelect: React.FC<SayyehBanLanguageSelectProps> = (
       helperText={helperText}
       loading={externalLoading || fetching}
       languageCode={activeUiLang}
+      menuMinWidth={380}
+      menuMaxHeight={380}
       sx={sx}
     />
   );

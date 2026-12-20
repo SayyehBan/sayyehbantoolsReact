@@ -174,6 +174,8 @@ export function SayyehBanDropdownBase<T>({
         allowEmpty={allowEmpty}
         emptyLabel={emptyLabel}
         languageCode={languageCode}
+        menuMinWidth={menuMinWidth}
+        menuMaxHeight={menuMaxHeight}
         sx={sx}
       />
     );

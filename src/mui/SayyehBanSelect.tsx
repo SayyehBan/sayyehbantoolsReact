@@ -43,6 +43,8 @@ export interface SayyehBanSelectProps<T = any> {
   loading?: boolean;
   searchable?: boolean;
   languageCode?: string;
+  menuMinWidth?: number;
+  menuMaxHeight?: number;
   sx?: SxProps<Theme>;
   noOptionsText?: string;
 }
@@ -101,6 +103,8 @@ export function SayyehBanSelect<T = any>({
   loading = false,
   searchable = true,
   languageCode,
+  menuMinWidth,
+  menuMaxHeight,
   sx,
   noOptionsText,
 }: SayyehBanSelectProps<T>) {
@@ -302,6 +306,21 @@ export function SayyehBanSelect<T = any>({
       loading={isLoadingNow}
       loadingText={mt('sb_select_searching', 'در حال جستجو در دیتابیس...', 'Searching database...')}
       noOptionsText={noOptionsText || mt('sb_select_no_options', 'موردی یافت نشد', 'No options found')}
+      slotProps={{
+        popper: {
+          placement: 'bottom-start',
+          sx: {
+            minWidth: menuMinWidth ?? 320,
+            width: 'max-content !important',
+            maxWidth: 'min(92vw, 540px)',
+          },
+        },
+        listbox: {
+          sx: {
+            maxHeight: menuMaxHeight ?? 360,
+          },
+        },
+      }}
       value={wrappedValue as any}
       onChange={(_event, newValue) => {
         if (!newValue || (newValue as OptionWrapper).kind === 'empty') {
