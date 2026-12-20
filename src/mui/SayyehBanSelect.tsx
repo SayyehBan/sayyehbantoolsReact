@@ -394,6 +394,7 @@ export function SayyehBanSelect<T = any>({
         return (
           <TextField
             {...params}
+            fullWidth
             label={label}
             placeholder={placeholder}
             required={required && !disableNativeRequired}
