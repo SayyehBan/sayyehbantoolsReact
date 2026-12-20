@@ -172,3 +172,10 @@ export {
   SayyehBanPhoneCodeSelect,
   type SayyehBanPhoneCodeSelectProps,
 } from './SayyehBanPhoneCodeSelect';
+export {
+  SayyehBanRichEditor,
+  type SayyehBanRichEditorProps,
+  type RichEditorMediaItem,
+  type RichEditorUploadResult,
+  type RichEditorMediaPageResult,
+} from './SayyehBanRichEditor';

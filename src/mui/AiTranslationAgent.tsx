@@ -60,8 +60,10 @@ import {
   AiTranslationInputItem,
   DEFAULT_AI_PROFILES_STORAGE_KEY,
   OllamaDetectionResult,
+  UnslothDetectionResult,
   createAiProfile,
   detectLocalOllama,
+  detectLocalUnsloth,
   fetchLanguageDbKeysForAgent,
   loadAiProfiles,
   resolveItemSourceText,
@@ -132,7 +134,7 @@ export interface AiTranslationAgentProps {
   iranFlagSrc?: string;
 }
 
-const PROVIDER_ORDER: AiProviderType[] = ['gemini', 'openai', 'grok', 'deepseek', 'ollama', 'custom'];
+const PROVIDER_ORDER: AiProviderType[] = ['gemini', 'openai', 'grok', 'deepseek', 'ollama', 'unsloth', 'custom'];
 const TOP_TARGET_LANGS = ['fa', 'en', 'ar', 'tr', 'de', 'fr', 'es', 'ru', 'zh', 'ja'];
 
 export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
@@ -254,6 +256,8 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
   const [testingConn, setTestingConn] = useState(false);
   const [ollamaInfo, setOllamaInfo] = useState<OllamaDetectionResult | null>(null);
   const [checkingOllama, setCheckingOllama] = useState(false);
+  const [unslothInfo, setUnslothInfo] = useState<UnslothDetectionResult | null>(null);
+  const [checkingUnsloth, setCheckingUnsloth] = useState(false);
 
   const probeOllama = async (customUrl?: string) => {
     setCheckingOllama(true);
@@ -288,9 +292,43 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
     }
   };
 
+  const probeUnsloth = async (customUrl?: string, apiKey?: string) => {
+    setCheckingUnsloth(true);
+    try {
+      const info = await detectLocalUnsloth({
+        baseUrl: customUrl,
+        apiKey,
+        gatewayUrl,
+        languagePrefix,
+        token,
+        uiLanguage: normalizedActiveLang,
+        localize: mt,
+      });
+      setUnslothInfo(info);
+      if (info.available && info.models.length > 0) {
+        setProfiles((prev) => {
+          const hasUnsloth = prev.some((p) => p.providerType === 'unsloth');
+          if (hasUnsloth) return prev;
+          const autoUnsloth = createAiProfile('unsloth', {
+            baseUrl: info.baseUrl,
+            modelName: info.models[0],
+            accountLabel: info.via === 'backend' ? 'Unsloth (Server)' : 'Unsloth (Local)',
+            isDefault: false,
+          });
+          const next = [...prev, autoUnsloth];
+          saveAiProfiles(next, storageKey);
+          return next;
+        });
+      }
+    } finally {
+      setCheckingUnsloth(false);
+    }
+  };
+
   useEffect(() => {
     if (isOpen || variant === 'inline') {
       probeOllama();
+      probeUnsloth();
     }
   }, [isOpen, variant, gatewayUrl]);
 
@@ -835,8 +873,8 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {mt(
                 'ai_agent_direct_connection_label',
-                'اتصال مستقیم (آنلاین یا آفلاین Ollama):',
-                'Direct Connection (Online or Offline Ollama):'
+                'اتصال مستقیم (آنلاین یا آفلاین Ollama / Unsloth):',
+                'Direct Connection (Online or Offline Ollama / Unsloth):'
               )}
             </Typography>
             {ollamaInfo?.available && (
@@ -856,6 +894,28 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                     setSelectedProfileId(existingOllama.id);
                   } else {
                     handleApplyPreset('ollama');
+                    setShowAccountPanel(true);
+                  }
+                }}
+              />
+            )}
+            {unslothInfo?.available && (
+              <Chip
+                size="small"
+                color="success"
+                variant="outlined"
+                label={mt(
+                  'sb_trans_unsloth_online',
+                  'Unsloth آماده است ({{count}} مدل)',
+                  'Unsloth Ready ({{count}} models)',
+                  { count: unslothInfo.models.length }
+                )}
+                onClick={() => {
+                  const existingUnsloth = profiles.find((p) => p.providerType === 'unsloth');
+                  if (existingUnsloth) {
+                    setSelectedProfileId(existingUnsloth.id);
+                  } else {
+                    handleApplyPreset('unsloth');
                     setShowAccountPanel(true);
                   }
                 }}
@@ -930,7 +990,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   label={
                     pt === 'ollama'
                       ? mt('ai_agent_provider_ollama', 'Ollama (آفلاین / محلی)', 'Ollama (Offline / Local)')
-                      : AI_PROVIDER_PRESETS[pt].label
+                      : pt === 'unsloth'
+                        ? mt('ai_agent_provider_unsloth', 'Unsloth Studio (آفلاین / آنلاین)', 'Unsloth Studio (Offline / Online)')
+                        : AI_PROVIDER_PRESETS[pt].label
                   }
                   onClick={() => handleApplyPreset(pt)}
                 />
@@ -969,15 +1031,21 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   size="small"
                   fullWidth
                   type="password"
-                  disabled={AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey === false}
+                  disabled={editingProfile.providerType === 'ollama'}
                   label={
-                    AI_PROVIDER_PRESETS[editingProfile.providerType]?.requiresApiKey === false
+                    editingProfile.providerType === 'ollama'
                       ? mt(
                           'ai_agent_ollama_key_hint',
                           'کلید API (برای Ollama نیازی نیست)',
                           'API Key (Not required for Ollama)'
                         )
-                      : `API Key / Token (${AI_PROVIDER_PRESETS[editingProfile.providerType].keyHint})`
+                      : editingProfile.providerType === 'unsloth'
+                        ? mt(
+                            'ai_agent_unsloth_key_hint',
+                            'توکن Unsloth (اختیاری - در حالت بدون احراز هویت خالی بگذارید)',
+                            'Unsloth Token (optional - leave blank if local Studio has no token)'
+                          )
+                        : `API Key / Token (${AI_PROVIDER_PRESETS[editingProfile.providerType].keyHint})`
                   }
                   value={editingProfile.apiKey}
                   onChange={(e) => setEditingProfile((f) => ({ ...f, apiKey: e.target.value }))}
@@ -1003,6 +1071,9 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   ...(editingProfile.providerType === 'ollama' && ollamaInfo?.models?.length
                     ? ollamaInfo.models
                     : []),
+                  ...(editingProfile.providerType === 'unsloth' && unslothInfo?.models?.length
+                    ? unslothInfo.models
+                    : []),
                   ...(AI_PROVIDER_PRESETS[editingProfile.providerType]?.suggestedModels || []),
                 ])
               ).map((m) => (
@@ -1026,6 +1097,18 @@ export const AiTranslationAgent: React.FC<AiTranslationAgentProps> = ({
                   {checkingOllama
                     ? mt('ai_agent_checking_ollama', 'در حال بررسی Ollama...', 'Checking Ollama...')
                     : mt('ai_agent_scan_ollama_models', 'اسکن مدل‌های Ollama', 'Scan Ollama Models')}
+                </Button>
+              )}
+              {editingProfile.providerType === 'unsloth' && (
+                <Button
+                  size="small"
+                  variant="text"
+                  disabled={checkingUnsloth}
+                  onClick={() => probeUnsloth(editingProfile.baseUrl, editingProfile.apiKey)}
+                >
+                  {checkingUnsloth
+                    ? mt('ai_agent_checking_unsloth', 'در حال بررسی Unsloth...', 'Checking Unsloth...')
+                    : mt('ai_agent_scan_unsloth_models', 'اسکن مدل‌های Unsloth', 'Scan Unsloth Models')}
                 </Button>
               )}
             </Stack>

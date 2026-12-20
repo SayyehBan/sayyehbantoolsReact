@@ -185,6 +185,43 @@ export async function fetchCountryPhoneCodes(
   return fetchJsonArray<CountryPhoneCodeItem>(url, opts.fetcher, opts.headers);
 }
 
+export async function fetchCountriesByIds(
+  apiBaseUrl: string,
+  opts: {
+    ids: number[];
+    languageCode?: string;
+    fetcher?: typeof fetch;
+    headers?: Record<string, string>;
+  }
+): Promise<CountryInfoItem[]> {
+  const uniqueIds = Array.from(
+    new Set(
+      (opts.ids || [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isFinite(id) && id > 0)
+    )
+  );
+  if (uniqueIds.length === 0) return [];
+  const fetchFn = opts.fetcher ?? fetch;
+  const base = (apiBaseUrl || '').trim().replace(/\/+$/, '');
+  const url = `${base}/api/Countries/GetByIds`;
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json; charset=utf-8',
+      ...(opts.headers || {}),
+    },
+    body: JSON.stringify({
+      countryIds: uniqueIds,
+      languageCode: opts.languageCode || 'fa',
+    }),
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => []);
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchLanguagesWithCountries(
   apiBaseUrl: string,
   opts: { languageCode?: string; search?: string; fetcher?: typeof fetch; headers?: Record<string, string> } = {}

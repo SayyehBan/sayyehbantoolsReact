@@ -24,7 +24,7 @@ export interface SayyehBanSelectProps<T = any> {
   renderOptionContent?: (option: T) => React.ReactNode;
   renderValueIcon?: (option: T) => React.ReactNode;
   selectedOptionFallback?: T | null;
-  /** Async search callback (Redis -> Elasticsearch -> SQL Server) invoked when local search yields no match (or always). */
+  /** Async search callback invoked when local search yields no match (or always). */
   onRemoteSearch?: (query: string) => Promise<readonly T[]>;
   remoteSearchMode?: 'whenEmpty' | 'always';
   debounceMs?: number;
@@ -72,7 +72,7 @@ function defaultGetLabel<T>(opt: T): string {
 /**
  * Reusable searchable Dropdown / Select component for both static and dynamic DB-backed lists.
  * Searches locally across loaded options first, and automatically falls back to `onRemoteSearch`
- * (Redis -> Elasticsearch -> SQL Server) when no local match is found.
+ * when no local match is found.
  */
 export function SayyehBanSelect<T = any>({
   options = [],

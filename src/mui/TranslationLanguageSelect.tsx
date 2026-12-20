@@ -43,7 +43,7 @@ export interface TranslationLanguageSelectProps {
   onShowAllLanguagesChange?: (showAll: boolean) => void;
   /** Show the Boolean Switch toggle above the AutoComplete (defaults to true when `translatedLanguageCodes` is passed). */
   showFilterToggle?: boolean;
-  /** Optional async remote search callback (Redis -> Elasticsearch -> SQL Server). */
+  /** Optional async remote search callback. */
   onRemoteSearch?: (query: string) => Promise<readonly LanguageRecord[]>;
   iranFlagSrc?: string;
   label?: string;
@@ -65,7 +65,7 @@ export interface TranslationLanguageSelectProps {
 /**
  * Reusable searchable AutoComplete selector for translation languages.
  * Supports multi-language search (native name, localized name, code, region),
- * optional remote DB search (Redis -> Elasticsearch -> SQL Server), and a Boolean filter
+ * optional remote DB search, and a Boolean filter
  * (`showAllLanguages`: true = all languages, false = only untranslated languages for the record).
  */
 export const TranslationLanguageSelect: React.FC<TranslationLanguageSelectProps> = ({

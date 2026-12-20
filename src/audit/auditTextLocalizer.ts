@@ -281,7 +281,7 @@ const AUDIT_TEXT_RULES: readonly AuditPatternRule[] = [
     mapVars: () => ({}),
   },
 
-  // Elasticsearch & Redis
+  // Search Engine & Cache configuration audit patterns
   {
     patterns: [
       /^ثبت تنظیمات Elasticsearch '([^']+)'$/u,
@@ -290,8 +290,8 @@ const AUDIT_TEXT_RULES: readonly AuditPatternRule[] = [
       /^Created Elasticsearch config:\s*(.+)$/i,
     ],
     i18nKey: 'sb_audit_msg_elastic_insert',
-    fa: 'ثبت تنظیمات Elasticsearch: {{url}}',
-    en: 'Created Elasticsearch config: {{url}}',
+    fa: 'ثبت تنظیمات موتور جستجو: {{url}}',
+    en: 'Created search index config: {{url}}',
     mapVars: (m) => ({ url: m[1] }),
   },
   {
@@ -302,8 +302,8 @@ const AUDIT_TEXT_RULES: readonly AuditPatternRule[] = [
       /^Updated Elasticsearch config #(\d+):\s*(.+)$/i,
     ],
     i18nKey: 'sb_audit_msg_elastic_update',
-    fa: 'ویرایش تنظیمات Elasticsearch #{{id}}: {{url}}',
-    en: 'Updated Elasticsearch config #{{id}}: {{url}}',
+    fa: 'ویرایش تنظیمات موتور جستجو #{{id}}: {{url}}',
+    en: 'Updated search index config #{{id}}: {{url}}',
     mapVars: (m) => ({ id: m[1], url: m[2] }),
   },
   {
@@ -314,8 +314,8 @@ const AUDIT_TEXT_RULES: readonly AuditPatternRule[] = [
       /^Created Redis config:\s*(.+)$/i,
     ],
     i18nKey: 'sb_audit_msg_redis_insert',
-    fa: 'ثبت تنظیمات Redis: {{url}}',
-    en: 'Created Redis config: {{url}}',
+    fa: 'ثبت تنظیمات کش: {{url}}',
+    en: 'Created cache config: {{url}}',
     mapVars: (m) => ({ url: m[1] }),
   },
   {
@@ -326,8 +326,8 @@ const AUDIT_TEXT_RULES: readonly AuditPatternRule[] = [
       /^Updated Redis config #(\d+):\s*(.+)$/i,
     ],
     i18nKey: 'sb_audit_msg_redis_update',
-    fa: 'ویرایش تنظیمات Redis #{{id}}: {{url}}',
-    en: 'Updated Redis config #{{id}}: {{url}}',
+    fa: 'ویرایش تنظیمات کش #{{id}}: {{url}}',
+    en: 'Updated cache config #{{id}}: {{url}}',
     mapVars: (m) => ({ id: m[1], url: m[2] }),
   },
 
@@ -426,10 +426,10 @@ const ENTITY_LABEL_MAP: Record<string, { fa: string; en: string }> = {
   'route(s)': { fa: 'مسیر(ها)', en: 'route(s)' },
   'تنظیمات عمومی': { fa: 'تنظیمات عمومی', en: 'global config(s)' },
   'global config(s)': { fa: 'تنظیمات عمومی', en: 'global config(s)' },
-  'تنظیم elasticsearch': { fa: 'تنظیم Elasticsearch', en: 'Elasticsearch config(s)' },
-  'elasticsearch config(s)': { fa: 'تنظیم Elasticsearch', en: 'Elasticsearch config(s)' },
-  'تنظیم redis': { fa: 'تنظیم Redis', en: 'Redis config(s)' },
-  'redis config(s)': { fa: 'تنظیم Redis', en: 'Redis config(s)' },
+  'تنظیم elasticsearch': { fa: 'تنظیم موتور جستجو', en: 'search index config(s)' },
+  'elasticsearch config(s)': { fa: 'تنظیم موتور جستجو', en: 'search index config(s)' },
+  'تنظیم redis': { fa: 'تنظیم کش', en: 'cache config(s)' },
+  'redis config(s)': { fa: 'تنظیم کش', en: 'cache config(s)' },
   'cors': { fa: 'CORS', en: 'CORS origin(s)' },
   'cors origin(s)': { fa: 'CORS', en: 'CORS origin(s)' },
 };

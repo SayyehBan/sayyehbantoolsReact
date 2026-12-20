@@ -43,8 +43,10 @@ import {
   AI_PROVIDER_PRESETS,
   AiAgentProfile,
   OllamaDetectionResult,
+  UnslothDetectionResult,
   createAiProfile,
   detectLocalOllama,
+  detectLocalUnsloth,
   loadAiProfiles,
   translateItemsDirect,
 } from '../ai/aiTranslationClient';
@@ -83,6 +85,7 @@ export interface SharedEntityTranslationsDialogProps {
   isFetching?: boolean;
   saving?: boolean;
   requireTitle?: boolean;
+  titleMaxLength?: number;
   descriptionMaxLength?: number;
   sourceContent?: Record<string, any>;
   activeLanguage?: string;
@@ -96,7 +99,7 @@ export interface SharedEntityTranslationsDialogProps {
   /** Initial Boolean state when uncontrolled (defaults to false = untranslated only). */
   defaultShowAllLanguages?: boolean;
   onShowAllLanguagesChange?: (showAll: boolean) => void;
-  /** Optional async remote search callback (Redis -> Elasticsearch -> SQL Server). */
+  /** Optional async remote search callback. */
   onSearchLanguages?: (query: string) => Promise<readonly LanguageRecord[]>;
   onSaveTranslation: (payload: Record<string, any>) => Promise<any>;
   onDeleteTranslation?: (translationId: number | string) => Promise<void> | void;
@@ -145,6 +148,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   isFetching = false,
   saving = false,
   requireTitle = true,
+  titleMaxLength = 200,
   descriptionMaxLength = 500,
   sourceContent,
   activeLanguage: _activeLanguage,
@@ -172,6 +176,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
   const [batchOpen, setBatchOpen] = useState(false);
   const [savedProfiles, setSavedProfiles] = useState<AiAgentProfile[]>(() => loadAiProfiles());
   const [ollamaInfo, setOllamaInfo] = useState<OllamaDetectionResult | null>(null);
+  const [unslothInfo, setUnslothInfo] = useState<UnslothDetectionResult | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string>('');
   const [batchSourceLang, setBatchSourceLang] = useState<string>('');
   const [batchTargetLangs, setBatchTargetLangs] = useState<string[]>([]);
@@ -229,6 +234,16 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
       if (info.available && info.models.length > 0) {
         setSelectedProfileId((cur) => cur || `ollama_auto_${info.models[0]}`);
       }
+    });
+
+    detectLocalUnsloth({
+      gatewayUrl: resolvedGw,
+      languagePrefix,
+      token,
+      uiLanguage: currentUiLang,
+      localize: mt,
+    }).then((info) => {
+      setUnslothInfo(info);
     });
   }, [open, isControlledShowAll, defaultShowAllLanguages, gatewayUrl, languagePrefix, token]);
 
@@ -396,10 +411,15 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         errors.title = t('validation_required', {
           defaultValue: mt('sb_validation_required', 'تکمیل این فیلد الزامی است.', 'This field is required.'),
         });
-      } else if (title.length > 200) {
+      } else if (titleMaxLength > 0 && title.length > titleMaxLength) {
         errors.title = t('validation_max_length', {
-          max: 200,
-          defaultValue: mt('sb_validation_max_length', 'حداکثر طول مجاز ۲۰۰ کاراکتر است.', 'Maximum allowed length is 200 characters.'),
+          max: titleMaxLength,
+          defaultValue: mt(
+            'sb_validation_max_length_param',
+            `حداکثر طول مجاز ${titleMaxLength} کاراکتر است.`,
+            `Maximum allowed length is ${titleMaxLength} characters.`,
+            { max: titleMaxLength }
+          ),
         });
       }
 
@@ -504,7 +524,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
     },
   });
 
-  // Available AI engines (saved browser profiles + discovered offline Ollama models)
+  // Available AI engines (saved browser profiles + discovered offline Ollama/Unsloth models)
   const availableBatchProfiles = useMemo<AiAgentProfile[]>(() => {
     const list: AiAgentProfile[] = [...savedProfiles];
     if (ollamaInfo?.available) {
@@ -529,8 +549,30 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
         }
       }
     }
+    if (unslothInfo?.available) {
+      const models = unslothInfo.models.length > 0 ? unslothInfo.models : [AI_PROVIDER_PRESETS.unsloth.defaultModel];
+      for (const m of models) {
+        const exists = list.some(
+          (p) => p.providerType === 'unsloth' && p.modelName.toLowerCase() === m.toLowerCase()
+        );
+        if (!exists) {
+          list.push(
+            createAiProfile('unsloth', {
+              id: `unsloth_auto_${m}`,
+              baseUrl: unslothInfo.baseUrl,
+              modelName: m,
+              displayName: `Unsloth (${m})`,
+              accountLabel:
+                unslothInfo.via === 'backend'
+                  ? mt('sb_trans_ollama_via_server', 'آفلاین (سرور)', 'Offline (Server)')
+                  : mt('sb_trans_ollama_via_local', 'آفلاین (سیستم)', 'Offline (Local)'),
+            })
+          );
+        }
+      }
+    }
     return list;
-  }, [savedProfiles, ollamaInfo]);
+  }, [savedProfiles, ollamaInfo, unslothInfo]);
 
   // Source translation entries available for batch auto-translation
   const batchSourceEntries = useMemo(() => {
@@ -954,6 +996,19 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                     )}
                   />
                 )}
+                {unslothInfo?.available && (
+                  <Chip
+                    size="small"
+                    color="success"
+                    variant="outlined"
+                    label={mt(
+                      'sb_trans_unsloth_online',
+                      'Unsloth آماده است ({{count}} مدل)',
+                      'Unsloth Ready ({{count}} models)',
+                      { count: unslothInfo.models.length }
+                    )}
+                  />
+                )}
               </Stack>
 
               {batchSourceEntries.length === 0 ? (
@@ -1005,15 +1060,15 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                         <InputLabel>
                           {mt(
                             'sb_trans_batch_provider',
-                            'موتور هوش مصنوعی (آنلاین / آفلاین Ollama)',
-                            'AI Provider (Online / Offline Ollama)'
+                            'موتور هوش مصنوعی (آنلاین / آفلاین)',
+                            'AI Provider (Online / Offline)'
                           )}
                         </InputLabel>
                         <Select
                           label={mt(
                             'sb_trans_batch_provider',
-                            'موتور هوش مصنوعی (آنلاین / آفلاین Ollama)',
-                            'AI Provider (Online / Offline Ollama)'
+                            'موتور هوش مصنوعی (آنلاین / آفلاین)',
+                            'AI Provider (Online / Offline)'
                           )}
                           value={selectedProfileId}
                           onChange={(e) => setSelectedProfileId(String(e.target.value))}
@@ -1575,7 +1630,6 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 required={requireTitle}
                 name="title"
                 label={t('common_title')}
-                dir={activeTargetDir}
                 value={formik.values.title}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -1583,7 +1637,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 helperText={formik.touched.title && formik.errors.title ? String(formik.errors.title) : undefined}
                 slotProps={{
                   htmlInput: {
-                    maxLength: 200,
+                    ...(titleMaxLength > 0 ? { maxLength: titleMaxLength } : {}),
                     dir: activeTargetDir,
                     style: {
                       direction: activeTargetDir,
@@ -1596,10 +1650,9 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
               <TextField
                 fullWidth
                 multiline
-                rows={2}
+                rows={3}
                 name="description"
                 label={t('common_description')}
-                dir={activeTargetDir}
                 value={formik.values.description}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
@@ -1607,11 +1660,14 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                 helperText={
                   formik.touched.description && formik.errors.description
                     ? String(formik.errors.description)
-                    : undefined
+                    : descriptionMaxLength > 0
+                      ? `${String(formik.values.description || '').length} / ${descriptionMaxLength}`
+                      : undefined
                 }
+                sx={{ '& textarea': { resize: 'vertical', minHeight: 72 } }}
                 slotProps={{
                   htmlInput: {
-                    maxLength: 500,
+                    ...(descriptionMaxLength > 0 ? { maxLength: descriptionMaxLength } : {}),
                     dir: activeTargetDir,
                     style: {
                       direction: activeTargetDir,
@@ -1629,7 +1685,6 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                   rows={field.rows ?? 3}
                   name={field.name}
                   label={field.label}
-                  dir={activeTargetDir}
                   value={formik.values[field.name] ?? ''}
                   onChange={formik.handleChange}
                   onBlur={formik.handleBlur}
@@ -1639,6 +1694,7 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                       ? String(formik.errors[field.name])
                       : undefined
                   }
+                  sx={field.multiline ? { '& textarea': { resize: 'vertical', minHeight: 64 } } : undefined}
                   slotProps={{
                     htmlInput: {
                       ...(field.maxLength ? { maxLength: field.maxLength } : {}),

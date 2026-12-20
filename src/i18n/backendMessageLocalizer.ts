@@ -193,8 +193,8 @@ const BACKEND_MESSAGE_RULES: readonly BackendMessageMappingRule[] = [
     enFallback: (m) => {
       const match = /\d+/.exec(m);
       return match
-        ? `Redis & Elasticsearch cache rebuilt for all services (${match[0]} records from SQL Server).`
-        : 'Redis & Elasticsearch cache rebuilt for all services.';
+        ? `Cache and search index rebuilt for all services (${match[0]} records).`
+        : 'Cache and search index rebuilt for all services.';
     },
   },
   {
@@ -205,12 +205,12 @@ const BACKEND_MESSAGE_RULES: readonly BackendMessageMappingRule[] = [
   {
     test: (m) => m.includes('تنظیم Redis با موفقیت'),
     i18nKey: 'infra_save_success',
-    enFallback: 'Redis configuration saved successfully.',
+    enFallback: 'Cache configuration saved successfully.',
   },
   {
     test: (m) => m.includes('تنظیم Elasticsearch با موفقیت'),
     i18nKey: 'infra_save_success',
-    enFallback: 'Elasticsearch configuration saved successfully.',
+    enFallback: 'Search index configuration saved successfully.',
   },
   {
     test: (m) => m.includes('تاییدیه') && m.includes('لغو شد'),
@@ -350,6 +350,46 @@ const BACKEND_MESSAGE_RULES: readonly BackendMessageMappingRule[] = [
     test: (m) => m.includes('تنظیمات Ocelot با موفقیت از دیتابیس بازخوانی'),
     i18nKey: 'ocelot_reload_success',
     enFallback: 'Ocelot configuration reloaded and synced from database.',
+  },
+  {
+    test: (m) => m.includes('تصویر شاعر') && (m.includes('تکراری') || m.includes('قبلاً ثبت شده')),
+    i18nKey: 'poetry_image_duplicate',
+    enFallback: 'Image already exists; existing media entry linked.',
+  },
+  {
+    test: (m) => m.includes('تصویر شاعر') && m.includes('ذخیره شد'),
+    i18nKey: 'poetry_image_saved',
+    enFallback: 'Poet image saved successfully.',
+  },
+  {
+    test: (m) => m.includes('رسانه') && (m.includes('تکراری') || m.includes('موجود')),
+    i18nKey: 'poetry_media_duplicate',
+    enFallback: 'Image already exists in media library; existing file reused.',
+  },
+  {
+    test: (m) => m.includes('رسانه') && (m.includes('ذخیره شد') || m.includes('آپلود شد')),
+    i18nKey: 'poetry_media_saved',
+    enFallback: 'Media file uploaded successfully.',
+  },
+  {
+    test: (m) => m.includes('تصویر برای این شاعر به عنوان پیش‌فرض') || m.includes('تصویر اصلی تنظیم شد'),
+    i18nKey: 'poetry_image_set_primary',
+    enFallback: 'Primary poet image updated.',
+  },
+  {
+    test: (m) => m.includes('این شاعر تأیید و قفل شده') || m.includes('این اثر تأیید و قفل شده') || m.includes('تأیید و قفل شده است'),
+    i18nKey: 'poetry_approved_delete_blocked',
+    enFallback: 'Record is approved and locked; unlock approval before deleting.',
+  },
+  {
+    test: (m) => m.includes('کشور') && (m.includes('تایید شده') || m.includes('تأیید شده')) && m.includes('حذف'),
+    i18nKey: 'countries_delete_approved_blocked',
+    enFallback: 'Cannot delete an approved country; revoke approval first.',
+  },
+  {
+    test: (m) => m.includes('کشور با موفقیت'),
+    i18nKey: 'countries_save_success',
+    enFallback: 'Country saved successfully.',
   },
   {
     test: (m) => m.includes('با موفقیت بازیابی شد'),

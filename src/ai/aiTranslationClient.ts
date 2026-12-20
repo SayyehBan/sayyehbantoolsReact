@@ -42,7 +42,7 @@ const UTF8_ACCEPT_HEADERS: Record<string, string> = {
   Accept: 'application/json; charset=utf-8',
 };
 
-export type AiProviderType = 'gemini' | 'openai' | 'grok' | 'deepseek' | 'ollama' | 'custom';
+export type AiProviderType = 'gemini' | 'openai' | 'grok' | 'deepseek' | 'ollama' | 'unsloth' | 'custom';
 export type AiAuthMode = 'ApiKey' | 'BearerToken' | 'None';
 
 export interface AiProviderPreset {
@@ -113,6 +113,22 @@ export const AI_PROVIDER_PRESETS: Record<AiProviderType, AiProviderPreset> = {
     suggestedModels: ['llama3.1', 'llama3.2', 'gemma3', 'qwen2.5', 'mistral', 'phi3'],
     defaultAuthMode: 'None',
     keyHint: 'No API Key required (Offline)',
+    requiresApiKey: false,
+  },
+  unsloth: {
+    type: 'unsloth',
+    label: 'Unsloth Studio (Offline / Online)',
+    shortLabel: 'Unsloth',
+    defaultBaseUrl: 'http://127.0.0.1:8888/v1',
+    defaultModel: 'unsloth/gemma-3-4b-it',
+    suggestedModels: [
+      'unsloth/gemma-3-4b-it',
+      'unsloth/Qwen2.5-7B-Instruct',
+      'unsloth/Llama-3.2-3B-Instruct',
+      'unsloth/DeepSeek-R1-Distill-Qwen-7B',
+    ],
+    defaultAuthMode: 'BearerToken',
+    keyHint: 'Optional Bearer Token (if Studio auth is enabled) or leave empty offline',
     requiresApiKey: false,
   },
   custom: {
@@ -190,6 +206,15 @@ export interface AiDirectTranslateOptions {
 
 export interface OllamaDetectionResult {
   available: boolean;
+  via: 'direct' | 'backend' | 'none';
+  baseUrl: string;
+  models: string[];
+  message: string;
+}
+
+export interface UnslothDetectionResult {
+  available: boolean;
+  requiresAuth?: boolean;
   via: 'direct' | 'backend' | 'none';
   baseUrl: string;
   models: string[];
@@ -307,7 +332,7 @@ function buildSystemPrompt(
     `CRITICAL RULES: ` +
     `1) Return ONLY a valid raw UTF-8 JSON object with the exact same keys as the input. No markdown fences, no commentary, no explanations. ` +
     `2) Preserve ALL template placeholders such as {{name}}, {{count}}, {value}, %s, %d verbatim without translating or altering variable names. ` +
-    `3) Keep brand/technical acronyms (API, SQL, JWT, URL, IP, CORS, Redis) natural and accurate. ` +
+    `3) Keep brand/technical acronyms (API, SQL, JWT, URL, IP, CORS, JSON) natural and accurate. ` +
     `4) Output exact UTF-8 native script characters for target language '${targetLang}' without corrupting diacritics, RTL characters, or non-Latin glyphs.`;
 
   return extra
@@ -443,6 +468,133 @@ export async function detectLocalOllama(opts?: {
       'سرویس آفلاین Ollama در دسترس نیست.',
       'Offline Ollama service is unavailable.'
     ),
+  };
+}
+
+/**
+ * Probes Unsloth Studio / OpenAI-compatible local or remote server (/v1/models),
+ * falling back to API_Language backend proxy (/api/AiTranslation/UnslothStatus) if needed.
+ */
+export async function detectLocalUnsloth(opts?: {
+  baseUrl?: string;
+  apiKey?: string;
+  gatewayUrl?: string;
+  languagePrefix?: string;
+  token?: string | null;
+  fetcher?: typeof fetch;
+  uiLanguage?: string;
+  localize?: AiLocalizeFn;
+}): Promise<UnslothDetectionResult> {
+  const fetchFn = opts?.fetcher ?? fetch;
+  const base = (opts?.baseUrl || AI_PROVIDER_PRESETS.unsloth.defaultBaseUrl).trim().replace(/\/+$/, '');
+  const loc = (key: string, fa: string, en: string, vars?: Record<string, string | number>) =>
+    resolveAiText(opts?.localize, opts?.uiLanguage, key, fa, en, vars);
+
+  const modelsEndpoint = base.toLowerCase().endsWith('/v1')
+    ? `${base}/models`
+    : `${base}/v1/models`;
+
+  let requiresAuth = false;
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 1800) : null;
+    const reqHeaders: Record<string, string> = { Accept: 'application/json' };
+    if (opts?.apiKey?.trim()) {
+      reqHeaders.Authorization = `Bearer ${opts.apiKey.trim()}`;
+    }
+    const res = await fetchFn(modelsEndpoint, {
+      method: 'GET',
+      headers: reqHeaders,
+      signal: controller?.signal,
+    });
+    if (timer) clearTimeout(timer);
+    if (res.status === 401 || res.status === 403) {
+      requiresAuth = true;
+    } else if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+      const models: string[] = list
+        .map((m: any) => String(m?.id || m?.name || m || '').trim())
+        .filter(Boolean);
+      return {
+        available: true,
+        requiresAuth: false,
+        via: 'direct',
+        baseUrl: base,
+        models,
+        message: loc(
+          'ai_agent_unsloth_direct_ok',
+          'Unsloth در دسترس است ({{count}} مدل)',
+          'Unsloth is available ({{count}} model(s))',
+          { count: models.length }
+        ),
+      };
+    }
+  } catch {
+    // ignore browser CORS/network error and probe backend
+  }
+
+  if (opts?.gatewayUrl?.trim()) {
+    try {
+      const gw = opts.gatewayUrl.trim().replace(/\/+$/, '');
+      const prefix = opts.languagePrefix
+        ? `/${opts.languagePrefix.replace(/^\/+|\/+$/g, '')}`
+        : '';
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      if (opts.token) {
+        headers.Authorization = opts.token.startsWith('Bearer ') ? opts.token : `Bearer ${opts.token}`;
+      }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+      const res = await fetchFn(
+        `${gw}${prefix}/api/AiTranslation/UnslothStatus?baseUrl=${encodeURIComponent(base)}`,
+        { method: 'GET', headers, signal: controller?.signal }
+      );
+      if (timer) clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.available) {
+          const models: string[] = Array.isArray(data.models) ? data.models : [];
+          return {
+            available: true,
+            requiresAuth: Boolean(data.requiresAuth ?? requiresAuth),
+            via: 'backend',
+            baseUrl: data.baseUrl || base,
+            models,
+            message: loc(
+              'ai_agent_unsloth_via_server',
+              'Unsloth از طریق سرور آماده است ({{count}} مدل)',
+              'Unsloth is ready via server ({{count}} model(s))',
+              { count: models.length }
+            ),
+          };
+        }
+        if (data?.requiresAuth) {
+          requiresAuth = true;
+        }
+      }
+    } catch {
+      // ignore backend probe failure
+    }
+  }
+
+  return {
+    available: false,
+    requiresAuth,
+    via: 'none',
+    baseUrl: base,
+    models: [],
+    message: requiresAuth
+      ? loc(
+          'ai_agent_unsloth_auth_required',
+          'سرویس Unsloth اجرا است ولی نیاز به توکن دسترسی دارد.',
+          'Unsloth service is running but requires an access token.'
+        )
+      : loc(
+          'ai_agent_unsloth_unavailable',
+          'سرویس Unsloth در دسترس نیست.',
+          'Unsloth service is unavailable.'
+        ),
   };
 }
 
@@ -589,34 +741,86 @@ async function callDirectAiProvider(
     return parseStrictAiJsonDictionary(rawContent);
   }
 
-  // OpenAI (ChatGPT), xAI (Grok), DeepSeek, and Custom OpenAI-compatible
+  // OpenAI (ChatGPT), xAI (Grok), DeepSeek, Unsloth, and Custom OpenAI-compatible
   const endpoint = baseUrl.toLowerCase().endsWith('/chat/completions')
     ? baseUrl
-    : `${baseUrl}/chat/completions`;
+    : profile.providerType === 'unsloth' && !baseUrl.toLowerCase().endsWith('/v1')
+      ? `${baseUrl}/v1/chat/completions`
+      : `${baseUrl}/chat/completions`;
 
-  const res = await fetchWithRateLimitRetry(fetcher, endpoint, {
-    method: 'POST',
-    headers: {
-      ...UTF8_JSON_HEADERS,
-      Authorization: `Bearer ${secret}`,
-    },
-    body: JSON.stringify({
-      model: modelName,
-      temperature: 0.1,
-      messages: [
-        { role: 'system', content: systemInstruction },
-        { role: 'user', content: inputJson },
-      ],
-    }),
-  });
-
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`${preset.shortLabel} HTTP ${res.status}: ${text.slice(0, 240)}`);
+  const reqHeaders: Record<string, string> = { ...UTF8_JSON_HEADERS };
+  if (secret && secret !== 'unsloth-local') {
+    reqHeaders.Authorization = `Bearer ${secret}`;
   }
-  const json = JSON.parse(text);
-  const rawContent = json?.choices?.[0]?.message?.content || '{}';
-  return parseStrictAiJsonDictionary(rawContent);
+
+  try {
+    const res = await fetchWithRateLimitRetry(fetcher, endpoint, {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify({
+        model: modelName,
+        temperature: 0.1,
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: inputJson },
+        ],
+      }),
+    });
+
+    const text = await res.text();
+    if (!res.ok) {
+      throw new Error(`${preset.shortLabel} HTTP ${res.status}: ${text.slice(0, 240)}`);
+    }
+    const json = JSON.parse(text);
+    const rawContent = json?.choices?.[0]?.message?.content || '{}';
+    return parseStrictAiJsonDictionary(rawContent);
+  } catch (directErr: any) {
+    if (profile.providerType === 'unsloth' && backendFallback?.gatewayUrl?.trim()) {
+      const gw = backendFallback.gatewayUrl.trim().replace(/\/+$/, '');
+      const prefix = backendFallback.languagePrefix
+        ? `/${backendFallback.languagePrefix.replace(/^\/+|\/+$/g, '')}`
+        : '';
+      const headers: Record<string, string> = { ...UTF8_JSON_HEADERS };
+      if (backendFallback.token) {
+        headers.Authorization = backendFallback.token.startsWith('Bearer ')
+          ? backendFallback.token
+          : `Bearer ${backendFallback.token}`;
+      }
+      const manualItems = Object.entries(inputDict).map(([k, v]) => ({
+        translationKey: k,
+        text: v,
+        defaultFa: sourceLang === 'fa' ? v : undefined,
+        defaultEn: sourceLang === 'en' ? v : undefined,
+      }));
+      const res = await fetcher(`${gw}${prefix}/api/AiTranslation/BulkTranslate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          providerType: 'unsloth',
+          baseUrl,
+          apiKey: secret || undefined,
+          modelName,
+          sourceLanguage: sourceLang,
+          targetLanguageCodes: [targetLang],
+          manualItems,
+          customPrompt,
+          saveToDatabase: false,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || directErr?.message || `Unsloth Proxy HTTP ${res.status}`);
+      }
+      const dict: Record<string, string> = {};
+      for (const entry of Array.isArray(data?.entries) ? data.entries : []) {
+        if (entry?.translationKey && entry?.translatedText) {
+          dict[entry.translationKey] = entry.translatedText;
+        }
+      }
+      return dict;
+    }
+    throw directErr;
+  }
 }
 
 export async function testAiConnection(
