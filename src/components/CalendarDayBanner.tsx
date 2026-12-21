@@ -31,13 +31,12 @@ export function CalendarDayBanner({
   ...options
 }: CalendarDayBannerProps) {
   const { bannerText, data, loading } = useCalendarDayBanner(apiUrl, languageCode, options);
+  const isRtl = findLanguage(languageCode)?.isRtl ?? false;
+  const { mt } = useMuiTranslator(languageCode, isRtl ? 'rtl' : 'ltr');
 
   if (loading && !bannerText) {
     return null;
   }
-
-  const isRtl = findLanguage(languageCode)?.isRtl ?? false;
-  const { mt } = useMuiTranslator(languageCode, isRtl ? 'rtl' : 'ltr');
   const mood = data?.occasionMood ?? 0;
   const resolvedMoodTitle =
     mood === 1
