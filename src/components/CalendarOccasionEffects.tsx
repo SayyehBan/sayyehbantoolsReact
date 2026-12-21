@@ -15,6 +15,8 @@ export interface CalendarOccasionEffectsProps {
 interface FireworkParticle {
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   vx: number;
   vy: number;
   alpha: number;
@@ -101,16 +103,16 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
     const spawnBurst = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      // Keep bursts near upper/side margins so center content stays crystal-clear
-      const cx = w * (0.12 + Math.random() * 0.76);
-      const cy = h * (0.08 + Math.random() * 0.24);
+      // Spread bursts across the full viewport height so fireworks reach down to the bottom
+      const cx = w * (0.08 + Math.random() * 0.84);
+      const cy = h * (0.1 + Math.random() * 0.68);
       const baseColor =
         CELEBRATION_COLORS[Math.floor(Math.random() * CELEBRATION_COLORS.length)];
-      const count = 26 + Math.floor(Math.random() * 14);
+      const count = 42 + Math.floor(Math.random() * 24);
 
       for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
-        const speed = 1.4 + Math.random() * 3.1;
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.24;
+        const speed = 2.2 + Math.random() * 4.8;
         const color =
           Math.random() > 0.35
             ? baseColor
@@ -118,12 +120,14 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
         particles.push({
           x: cx,
           y: cy,
+          prevX: cx,
+          prevY: cy,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          alpha: 0.78,
-          decay: 0.011 + Math.random() * 0.008,
+          alpha: 0.96,
+          decay: 0.007 + Math.random() * 0.007,
           color,
-          size: 1.8 + Math.random() * 2,
+          size: 2.2 + Math.random() * 2.6,
         });
       }
     };
@@ -131,29 +135,43 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
     resize();
     window.addEventListener('resize', resize);
     spawnBurst();
+    spawnBurst();
 
     const tick = (now: number) => {
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
-      if (now - lastBurst > 1650 && particles.length < 140) {
+      if (now - lastBurst > 750 && particles.length < 360) {
         spawnBurst();
+        if (Math.random() > 0.45) {
+          spawnBurst();
+        }
         lastBurst = now;
       }
 
       const next: FireworkParticle[] = [];
       for (const p of particles) {
+        p.prevX = p.x;
+        p.prevY = p.y;
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.032;
+        p.vy += 0.048;
         p.vx *= 0.985;
         p.alpha -= p.decay;
-        if (p.alpha <= 0.02) continue;
+        if (p.alpha <= 0.02 || p.y > window.innerHeight + 30) continue;
 
+        const drawAlpha = Math.min(p.alpha, 0.92);
         ctx.save();
-        ctx.globalAlpha = Math.min(p.alpha, 0.65);
+        ctx.globalAlpha = drawAlpha;
+        ctx.strokeStyle = p.color;
         ctx.fillStyle = p.color;
         ctx.shadowColor = p.color;
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = Math.max(1.2, p.size * 0.75);
+        ctx.beginPath();
+        ctx.moveTo(p.prevX, p.prevY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
