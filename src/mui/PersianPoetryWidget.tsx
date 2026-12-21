@@ -453,14 +453,6 @@ export function RandomPersianPoetryWidget({
                         : item.formNameFa
                     }
                   />
-                  {item.randomIdSource || item.dataSource ? (
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      color="info"
-                      label={`${mt('poetry_widget_cache_source', 'منبع واکشی', 'Fetch Source')}: ${item.randomIdSource || item.dataSource}`}
-                    />
-                  ) : null}
                 </Stack>
               </Stack>
 
