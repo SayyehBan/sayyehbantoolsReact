@@ -96,6 +96,7 @@ export {
   formatCalendarBannerText,
   type CalendarOccasionScope,
   type CalendarHolidayType,
+  type CalendarOccasionMood,
   type CalendarOccasionItem,
   type CalendarDayInfo,
   type CalendarDayBannerData,
@@ -260,6 +261,10 @@ export {
   CalendarDayBanner,
   type CalendarDayBannerProps,
 } from './components/CalendarDayBanner';
+export {
+  CalendarOccasionEffects,
+  type CalendarOccasionEffectsProps,
+} from './components/CalendarOccasionEffects';
 export { ensureSayyehBanAnimations } from './components/animations/styles';
 export {
   AnimatedClearField,

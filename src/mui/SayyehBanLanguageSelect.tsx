@@ -74,7 +74,7 @@ export const SayyehBanLanguageSelect: React.FC<SayyehBanLanguageSelectProps> = (
   uiLanguageCode,
   iranFlagSrc,
   updateI18n = false,
-  showDirectionBadge = false,
+  showDirectionBadge = true,
   showCountryHint = false,
   searchable = true,
   compact = false,
