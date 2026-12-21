@@ -2,6 +2,7 @@ import React from 'react';
 import { type CalendarApiRequestOptions } from '../dateTime/calendarApi';
 import { useCalendarDayBanner } from '../hooks/useCalendarDayBanner';
 import { findLanguage } from '../languages/supportedLanguages';
+import { useMuiTranslator } from '../mui/muiI18n';
 import { CalendarOccasionEffects } from './CalendarOccasionEffects';
 
 export interface CalendarDayBannerProps extends Omit<CalendarApiRequestOptions, 'signal'> {
@@ -36,7 +37,14 @@ export function CalendarDayBanner({
   }
 
   const isRtl = findLanguage(languageCode)?.isRtl ?? false;
+  const { mt } = useMuiTranslator(languageCode, isRtl ? 'rtl' : 'ltr');
   const mood = data?.occasionMood ?? 0;
+  const resolvedMoodTitle =
+    mood === 1
+      ? mt('occ_mood_celebration', 'جشن', 'Celebration')
+      : mood === 2
+        ? mt('occ_mood_mourning', 'عزاداری', 'Mourning')
+        : data?.occasionMoodTitle || '';
 
   const badgeBg =
     mood === 1
@@ -62,7 +70,7 @@ export function CalendarDayBanner({
         occasionMood={mood}
         enabled={showOccasionEffects}
         dir={isRtl ? 'rtl' : 'ltr'}
-        title={data?.occasionMoodTitle || undefined}
+        title={resolvedMoodTitle || undefined}
       />
       <div
         dir={isRtl ? 'rtl' : 'ltr'}
@@ -93,7 +101,7 @@ export function CalendarDayBanner({
             {data.occasionScopeTitle}
           </span>
         ) : null}
-        {data?.occasionMoodTitle && mood !== 0 ? (
+        {resolvedMoodTitle && mood !== 0 ? (
           <span
             style={{
               fontSize: '0.75rem',
@@ -102,7 +110,7 @@ export function CalendarDayBanner({
               backgroundColor: mood === 1 ? 'rgba(16, 185, 129, 0.16)' : 'rgba(0, 0, 0, 0.22)',
             }}
           >
-            {data.occasionMoodTitle}
+            {resolvedMoodTitle}
           </span>
         ) : null}
       </div>
