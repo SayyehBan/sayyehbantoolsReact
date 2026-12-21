@@ -130,6 +130,23 @@ function hasTranslationItemContent(
   return extraFields.some((f) => Boolean(String(item?.[f.name] || '').trim()));
 }
 
+function stripHtmlForPreview(raw?: string | null): string {
+  if (!raw) return '';
+  const str = String(raw);
+  if (!/<[a-z][\s\S]*>/i.test(str)) return str;
+  return str
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function resolveUiApiMessage(
   rawMsg: unknown,
   currentUiLang: string,
@@ -1519,25 +1536,32 @@ export const SharedEntityTranslationsDialog: React.FC<SharedEntityTranslationsDi
                                 </Typography>
                               </Stack>
                             }
-                            secondary={
-                              item.description ? (
+                            secondary={(() => {
+                              const descPreview = stripHtmlForPreview(item.description);
+                              return descPreview ? (
                                 <Typography
                                   component="span"
                                   variant="caption"
                                   color="text.secondary"
                                   dir={itemDir}
                                   style={{
-                                    display: 'block',
+                                    display: '-webkit-box',
+                                    WebkitLineClamp: 4,
+                                    WebkitBoxOrient: 'vertical',
+                                    overflow: 'hidden',
                                     direction: itemDir,
                                     textAlign: itemDir === 'rtl' ? 'right' : 'left',
                                     unicodeBidi: 'plaintext',
-                                    marginTop: 2,
+                                    whiteSpace: 'normal',
+                                    wordBreak: 'break-word',
+                                    lineHeight: 1.5,
+                                    marginTop: 4,
                                   }}
                                 >
-                                  {item.description}
+                                  {descPreview}
                                 </Typography>
-                              ) : undefined
-                            }
+                              ) : undefined;
+                            })()}
                           />
                           {onDeleteTranslation && item.translationID && (
                             <Tooltip
