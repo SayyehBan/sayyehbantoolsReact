@@ -93,26 +93,27 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
     let particles: FireworkParticle[] = [];
     let lastBurst = 0;
 
+    const BANNER_HEIGHT = 150;
+
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
+      canvas.height = Math.floor(BANNER_HEIGHT * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     const spawnBurst = () => {
       const w = window.innerWidth;
-      const h = window.innerHeight;
-      // Spread bursts across the full viewport height so fireworks reach down to the bottom
-      const cx = w * (0.08 + Math.random() * 0.84);
-      const cy = h * (0.1 + Math.random() * 0.68);
+      // Confine bursts to the top header/banner strip so fireworks match the header celebration style
+      const cx = w * (0.06 + Math.random() * 0.88);
+      const cy = 18 + Math.random() * (BANNER_HEIGHT * 0.56);
       const baseColor =
         CELEBRATION_COLORS[Math.floor(Math.random() * CELEBRATION_COLORS.length)];
-      const count = 42 + Math.floor(Math.random() * 24);
+      const count = 34 + Math.floor(Math.random() * 20);
 
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.24;
-        const speed = 2.2 + Math.random() * 4.8;
+        const speed = 1.4 + Math.random() * 3.1;
         const color =
           Math.random() > 0.35
             ? baseColor
@@ -138,9 +139,9 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
     spawnBurst();
 
     const tick = (now: number) => {
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      ctx.clearRect(0, 0, window.innerWidth, BANNER_HEIGHT);
 
-      if (now - lastBurst > 750 && particles.length < 360) {
+      if (now - lastBurst > 750 && particles.length < 260) {
         spawnBurst();
         if (Math.random() > 0.45) {
           spawnBurst();
@@ -157,7 +158,7 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
         p.vy += 0.048;
         p.vx *= 0.985;
         p.alpha -= p.decay;
-        if (p.alpha <= 0.02 || p.y > window.innerHeight + 30) continue;
+        if (p.alpha <= 0.02 || p.y > BANNER_HEIGHT + 16) continue;
 
         const drawAlpha = Math.min(p.alpha, 0.92);
         ctx.save();
@@ -200,7 +201,10 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
         title={title}
         style={{
           position: 'fixed',
-          inset: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 150,
           pointerEvents: 'none',
           zIndex: 1350,
           overflow: 'hidden',
