@@ -7,6 +7,7 @@ import {
   CardActionArea,
   CardContent,
   CardMedia,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -14,27 +15,50 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   Grid,
   IconButton,
   InputAdornment,
+  MenuItem,
   Paper,
+  Popover,
+  Select,
   Stack,
   TextField,
   ToggleButton,
   Tooltip,
   Typography,
 } from '@mui/material';
+import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
+import RedoRoundedIcon from '@mui/icons-material/RedoRounded';
 import FormatBoldRoundedIcon from '@mui/icons-material/FormatBoldRounded';
 import FormatItalicRoundedIcon from '@mui/icons-material/FormatItalicRounded';
 import FormatUnderlinedRoundedIcon from '@mui/icons-material/FormatUnderlinedRounded';
+import StrikethroughSRoundedIcon from '@mui/icons-material/StrikethroughSRounded';
+import SubscriptRoundedIcon from '@mui/icons-material/SubscriptRounded';
+import SuperscriptRoundedIcon from '@mui/icons-material/SuperscriptRounded';
 import FormatListBulletedRoundedIcon from '@mui/icons-material/FormatListBulletedRounded';
 import FormatListNumberedRoundedIcon from '@mui/icons-material/FormatListNumberedRounded';
+import FormatIndentIncreaseRoundedIcon from '@mui/icons-material/FormatIndentIncreaseRounded';
+import FormatIndentDecreaseRoundedIcon from '@mui/icons-material/FormatIndentDecreaseRounded';
 import FormatQuoteRoundedIcon from '@mui/icons-material/FormatQuoteRounded';
 import FormatAlignRightRoundedIcon from '@mui/icons-material/FormatAlignRightRounded';
 import FormatAlignCenterRoundedIcon from '@mui/icons-material/FormatAlignCenterRounded';
 import FormatAlignLeftRoundedIcon from '@mui/icons-material/FormatAlignLeftRounded';
+import FormatAlignJustifyRoundedIcon from '@mui/icons-material/FormatAlignJustifyRounded';
+import FormatTextdirectionRToLRoundedIcon from '@mui/icons-material/FormatTextdirectionRToLRounded';
+import FormatTextdirectionLToRRoundedIcon from '@mui/icons-material/FormatTextdirectionLToRRounded';
+import FormatColorTextRoundedIcon from '@mui/icons-material/FormatColorTextRounded';
+import FormatColorFillRoundedIcon from '@mui/icons-material/FormatColorFillRounded';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
+import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
+import HorizontalRuleRoundedIcon from '@mui/icons-material/HorizontalRuleRounded';
+import TableChartRoundedIcon from '@mui/icons-material/TableChartRounded';
+import DataObjectRoundedIcon from '@mui/icons-material/DataObjectRounded';
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
+import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded';
+import FullscreenRoundedIcon from '@mui/icons-material/FullscreenRounded';
+import FullscreenExitRoundedIcon from '@mui/icons-material/FullscreenExitRounded';
 import AddPhotoAlternateRoundedIcon from '@mui/icons-material/AddPhotoAlternateRounded';
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded';
 import FormatClearRoundedIcon from '@mui/icons-material/FormatClearRounded';
@@ -43,6 +67,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import { useMuiTranslator } from './muiI18n';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
+import { getLanguageDirection } from '../languages/supportedLanguages';
 import { SayyehBanPagination } from './SayyehBanPagination';
 import { PaperShredder } from '../components/animations/PaperShredder';
 
@@ -99,12 +124,68 @@ export interface SayyehBanRichEditorProps {
   onDeleteMediaItem?: (item: RichEditorMediaItem) => Promise<boolean | void>;
 }
 
+const TEXT_COLOR_PALETTE = [
+  '#0f172a',
+  '#334155',
+  '#64748b',
+  '#dc2626',
+  '#ea580c',
+  '#d97706',
+  '#16a34a',
+  '#0d9488',
+  '#0284c7',
+  '#2563eb',
+  '#4f46e5',
+  '#7c3aed',
+  '#c026d3',
+  '#e11d48',
+  '#ffffff',
+];
+
+const HIGHLIGHT_COLOR_PALETTE = [
+  '#fef08a',
+  '#fde68a',
+  '#fed7aa',
+  '#fecaca',
+  '#bbf7d0',
+  '#a7f3d0',
+  '#bae6fd',
+  '#c7d2fe',
+  '#e9d5ff',
+  '#fbcfe8',
+  '#e2e8f0',
+  '#1e293b',
+];
+
+const FONT_SIZE_OPTIONS = ['12px', '14px', '15px', '16px', '18px', '20px', '24px', '28px', '32px'];
+
+const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'TD', 'TH']);
+
 function escapeHtmlAttr(value: string): string {
   return String(value || '')
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function escapeHtmlText(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function countWordsFromHtml(html: string): number {
+  if (!html) return 0;
+  const plain = html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .trim();
+  if (!plain) return 0;
+  return plain.split(/\s+/).filter(Boolean).length;
 }
 
 export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
@@ -125,22 +206,41 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   onDeleteMediaItem,
 }) => {
   const normalizedLang = normalizeLanguageCode(languageCode, 'fa');
-  const { mt } = useMuiTranslator(normalizedLang, normalizedLang === 'fa' ? 'rtl' : 'ltr');
-  const resolvedDir = dir === 'auto' ? (normalizedLang === 'fa' || normalizedLang === 'ar' || normalizedLang === 'ur' ? 'rtl' : 'ltr') : dir;
+  const { mt } = useMuiTranslator(normalizedLang, getLanguageDirection(normalizedLang));
+  const resolvedDir: 'rtl' | 'ltr' =
+    dir === 'auto' ? getLanguageDirection(normalizedLang) : dir;
 
   const editorRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastHtmlRef = useRef<string | null>(null);
+  const savedRangeRef = useRef<Range | null>(null);
 
+  const [activeDir, setActiveDir] = useState<'rtl' | 'ltr'>(resolvedDir);
   const [sourceMode, setSourceMode] = useState(false);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [blockType, setBlockType] = useState<string>('p');
+  const [fontSize, setFontSize] = useState<string>('15px');
+
   const [uploading, setUploading] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Color popovers
+  const [textColorAnchor, setTextColorAnchor] = useState<HTMLElement | null>(null);
+  const [bgColorAnchor, setBgColorAnchor] = useState<HTMLElement | null>(null);
 
   // Link dialog state
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('https://');
   const [linkText, setLinkText] = useState('');
+  const [linkNewTab, setLinkNewTab] = useState(true);
+
+  // Table dialog state
+  const [tableDialogOpen, setTableDialogOpen] = useState(false);
+  const [tableRows, setTableRows] = useState(3);
+  const [tableCols, setTableCols] = useState(3);
+  const [tableHeader, setTableHeader] = useState(true);
 
   // Media gallery modal state
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -152,9 +252,24 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   const [galleryTotal, setGalleryTotal] = useState(0);
   const [shreddingMediaKey, setShreddingMediaKey] = useState<string | null>(null);
 
-  // Sync incoming value when changed externally or when returning from HTML source mode
   useEffect(() => {
-    if (sourceMode) {
+    setActiveDir(resolvedDir);
+  }, [resolvedDir]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen]);
+
+  // Sync incoming value when changed externally or when returning from HTML source / preview mode
+  useEffect(() => {
+    if (sourceMode || previewMode) {
       lastHtmlRef.current = null;
       return;
     }
@@ -167,10 +282,30 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
       }
       lastHtmlRef.current = incoming;
     }
-  }, [value, sourceMode]);
+  }, [value, sourceMode, previewMode]);
 
   const currentLength = (value || '').length;
+  const wordCount = useMemo(() => countWordsFromHtml(value || ''), [value]);
   const isOverLimit = maxLength > 0 && currentLength > maxLength;
+  const isVisualEditing = !disabled && !sourceMode && !previewMode;
+
+  const saveSelection = () => {
+    if (typeof window === 'undefined') return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (editorRef.current && editorRef.current.contains(range.commonAncestorContainer)) {
+      savedRangeRef.current = range.cloneRange();
+    }
+  };
+
+  const restoreSelection = () => {
+    if (typeof window === 'undefined' || !savedRangeRef.current) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(savedRangeRef.current);
+  };
 
   const commitEditorHtml = () => {
     const el = editorRef.current;
@@ -188,9 +323,10 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   };
 
   const execCommand = (command: string, commandValue?: string) => {
-    if (disabled || sourceMode) return;
+    if (!isVisualEditing) return;
     const el = editorRef.current;
     if (el) el.focus();
+    restoreSelection();
     try {
       document.execCommand(command, false, commandValue);
     } catch {
@@ -200,7 +336,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   };
 
   const insertHtmlAtCursor = (snippet: string) => {
-    if (sourceMode) {
+    if (sourceMode || previewMode) {
       const next = `${value || ''}${snippet}`;
       onChange(maxLength > 0 ? next.slice(0, maxLength) : next);
       return;
@@ -212,6 +348,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
       return;
     }
     el.focus();
+    restoreSelection();
     try {
       const inserted = document.execCommand('insertHTML', false, snippet);
       if (!inserted) {
@@ -221,6 +358,78 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
       el.innerHTML = `${el.innerHTML}${snippet}`;
     }
     commitEditorHtml();
+  };
+
+  const handleSetDirection = (nextDir: 'rtl' | 'ltr') => {
+    setActiveDir(nextDir);
+    if (!isVisualEditing) return;
+    const el = editorRef.current;
+    if (!el) return;
+
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    if (sel && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      if (el.contains(range.commonAncestorContainer)) {
+        let node: Node | null = range.commonAncestorContainer;
+        while (node && node !== el) {
+          if (node instanceof HTMLElement && BLOCK_TAGS.has(node.tagName)) {
+            node.setAttribute('dir', nextDir);
+            node.style.textAlign = nextDir === 'rtl' ? 'right' : 'left';
+            commitEditorHtml();
+            return;
+          }
+          node = node.parentNode;
+        }
+        // Selection is directly inside editor root with text; wrap in a paragraph with dir if non-empty
+        if (!range.collapsed) {
+          const selectedText = range.toString();
+          if (selectedText) {
+            insertHtmlAtCursor(
+              `<p dir="${nextDir}" style="text-align:${nextDir === 'rtl' ? 'right' : 'left'};">${escapeHtmlText(selectedText)}</p>`
+            );
+            return;
+          }
+        }
+      }
+    }
+    el.focus();
+  };
+
+  const handleBlockChange = (tag: string) => {
+    setBlockType(tag);
+    execCommand('formatBlock', `<${tag}>`);
+  };
+
+  const handleFontSizeChange = (sizePx: string) => {
+    setFontSize(sizePx);
+    if (!isVisualEditing) return;
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    restoreSelection();
+    try {
+      document.execCommand('fontSize', false, '7');
+      const fonts = el.querySelectorAll('font[size="7"]');
+      fonts.forEach((fontEl) => {
+        const span = document.createElement('span');
+        span.style.fontSize = sizePx;
+        span.innerHTML = fontEl.innerHTML;
+        fontEl.replaceWith(span);
+      });
+    } catch {
+      // ignore
+    }
+    commitEditorHtml();
+  };
+
+  const handleInlineCode = () => {
+    if (!isVisualEditing) return;
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    const text = sel?.toString() || '';
+    if (!text) return;
+    insertHtmlAtCursor(
+      `<code style="font-family:monospace;padding:2px 6px;border-radius:4px;background:rgba(148,163,184,0.2);">${escapeHtmlText(text)}</code>`
+    );
   };
 
   const handleInsertImage = (imgUrl: string, altText?: string) => {
@@ -295,9 +504,11 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   }, [galleryOpen, galleryPage, galleryPageSize]);
 
   const handleOpenLinkDialog = () => {
+    saveSelection();
     const sel = typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '';
     setLinkText(sel);
     setLinkUrl('https://');
+    setLinkNewTab(true);
     setLinkDialogOpen(true);
   };
 
@@ -306,8 +517,42 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
     if (!trimmed) return;
     const safeHref = escapeHtmlAttr(trimmed);
     const labelText = escapeHtmlAttr(linkText.trim() || trimmed);
-    insertHtmlAtCursor(`<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${labelText}</a>`);
+    const targetAttr = linkNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+    insertHtmlAtCursor(`<a href="${safeHref}"${targetAttr}>${labelText}</a>`);
     setLinkDialogOpen(false);
+  };
+
+  const handleOpenTableDialog = () => {
+    saveSelection();
+    setTableRows(3);
+    setTableCols(3);
+    setTableHeader(true);
+    setTableDialogOpen(true);
+  };
+
+  const handleConfirmTable = () => {
+    const rows = Math.max(1, Math.min(20, Number(tableRows) || 3));
+    const cols = Math.max(1, Math.min(12, Number(tableCols) || 3));
+    let html = `<table dir="${activeDir}" style="width:100%;border-collapse:collapse;margin:12px 0;">`;
+    if (tableHeader) {
+      html += '<thead><tr>';
+      for (let c = 0; c < cols; c++) {
+        html += `<th style="border:1px solid #cbd5e1;padding:6px 10px;background:rgba(148,163,184,0.15);font-weight:700;">${mt('rich_editor_table_col_header', 'ستون', 'Column')} ${c + 1}</th>`;
+      }
+      html += '</tr></thead>';
+    }
+    html += '<tbody>';
+    const bodyRows = tableHeader ? Math.max(1, rows - 1) : rows;
+    for (let r = 0; r < bodyRows; r++) {
+      html += '<tr>';
+      for (let c = 0; c < cols; c++) {
+        html += '<td style="border:1px solid #cbd5e1;padding:6px 10px;">&nbsp;</td>';
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table><p><br/></p>';
+    insertHtmlAtCursor(html);
+    setTableDialogOpen(false);
   };
 
   const charColor = useMemo(() => {
@@ -316,8 +561,82 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
     return 'text.secondary';
   }, [isOverLimit, maxLength, currentLength]);
 
+  const richContentSx = {
+    p: 2,
+    outline: 'none',
+    direction: activeDir,
+    textAlign: activeDir === 'rtl' ? 'right' : 'left',
+    lineHeight: 1.85,
+    fontSize: 15,
+    '& h1': { fontSize: '1.75rem', fontWeight: 700, my: 1 },
+    '& h2': { fontSize: '1.45rem', fontWeight: 700, my: 1 },
+    '& h3': { fontSize: '1.2rem', fontWeight: 700, my: 0.75 },
+    '& h4': { fontSize: '1.05rem', fontWeight: 700, my: 0.5 },
+    '& blockquote': {
+      borderInlineStart: '3px solid',
+      borderColor: 'primary.main',
+      pl: 2,
+      pr: 2,
+      py: 0.5,
+      my: 1,
+      bgcolor: 'action.hover',
+      borderRadius: 1,
+    },
+    '& pre': {
+      fontFamily: 'monospace',
+      fontSize: 13,
+      p: 1.5,
+      my: 1,
+      borderRadius: 1,
+      bgcolor: 'action.hover',
+      overflowX: 'auto',
+      direction: 'ltr',
+      textAlign: 'left',
+    },
+    '& hr': {
+      border: 'none',
+      borderTop: '1px solid',
+      borderColor: 'divider',
+      my: 1.5,
+    },
+    '& table': {
+      width: '100%',
+      borderCollapse: 'collapse',
+      my: 1.5,
+    },
+    '& th, & td': {
+      border: '1px solid',
+      borderColor: 'divider',
+      p: '6px 10px',
+    },
+    '& a': {
+      color: 'primary.main',
+      textDecoration: 'underline',
+    },
+    '& img': {
+      maxWidth: '100%',
+      height: 'auto',
+      borderRadius: 1,
+    },
+  };
+
   return (
-    <Box sx={{ width: '100%' }}>
+    <Box
+      sx={{
+        width: '100%',
+        ...(fullscreen
+          ? {
+              position: 'fixed',
+              inset: 0,
+              zIndex: (theme) => theme.zIndex.modal + 10,
+              bgcolor: 'background.default',
+              p: { xs: 1, sm: 2 },
+              display: 'flex',
+              flexDirection: 'column',
+            }
+          : {}),
+      }}
+    >
       {label && (
         <Typography variant="subtitle2" sx={{ mb: 0.75, fontWeight: 600 }}>
           {label}
@@ -331,6 +650,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
           borderRadius: 1.5,
           overflow: 'hidden',
           bgcolor: 'background.paper',
+          ...(fullscreen ? { flexGrow: 1, display: 'flex', flexDirection: 'column' } : {}),
         }}
       >
         {/* Formatting Toolbar */}
@@ -348,77 +668,170 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
             bgcolor: 'action.hover',
           }}
         >
+          {/* Undo / Redo */}
+          <Tooltip title={mt('rich_editor_undo', 'بازگشت (Undo)', 'Undo')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('undo')}>
+                <UndoRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_redo', 'انجام مجدد (Redo)', 'Redo')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('redo')}>
+                <RedoRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+
+          <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
+
+          {/* Block Format & Font Size */}
+          <Select
+            size="small"
+            value={blockType}
+            disabled={!isVisualEditing}
+            onMouseDown={saveSelection}
+            onChange={(e) => handleBlockChange(String(e.target.value))}
+            sx={{ height: 28, fontSize: 12, minWidth: 96 }}
+          >
+            <MenuItem value="p">{mt('rich_editor_block_p', 'پاراگراف (P)', 'Paragraph')}</MenuItem>
+            <MenuItem value="h1">{mt('rich_editor_block_h1', 'تیتر ۱ (H1)', 'Heading 1')}</MenuItem>
+            <MenuItem value="h2">{mt('rich_editor_block_h2', 'تیتر ۲ (H2)', 'Heading 2')}</MenuItem>
+            <MenuItem value="h3">{mt('rich_editor_block_h3', 'تیتر ۳ (H3)', 'Heading 3')}</MenuItem>
+            <MenuItem value="h4">{mt('rich_editor_block_h4', 'تیتر ۴ (H4)', 'Heading 4')}</MenuItem>
+            <MenuItem value="blockquote">{mt('rich_editor_blockquote', 'نقل‌قول', 'Blockquote')}</MenuItem>
+            <MenuItem value="pre">{mt('rich_editor_block_pre', 'بلوک کد', 'Code Block')}</MenuItem>
+          </Select>
+
+          <Select
+            size="small"
+            value={fontSize}
+            disabled={!isVisualEditing}
+            onMouseDown={saveSelection}
+            onChange={(e) => handleFontSizeChange(String(e.target.value))}
+            sx={{ height: 28, fontSize: 12, minWidth: 74 }}
+          >
+            {FONT_SIZE_OPTIONS.map((sz) => (
+              <MenuItem key={sz} value={sz}>
+                {sz}
+              </MenuItem>
+            ))}
+          </Select>
+
+          <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
+
+          {/* Inline styles */}
           <Tooltip title={mt('rich_editor_bold', 'ضخیم (Bold)', 'Bold')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('bold')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('bold')}>
                 <FormatBoldRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_italic', 'مورب (Italic)', 'Italic')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('italic')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('italic')}>
                 <FormatItalicRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_underline', 'زیرخط (Underline)', 'Underline')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('underline')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('underline')}>
                 <FormatUnderlinedRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_strikethrough', 'خط‌خورده (Strikethrough)', 'Strikethrough')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('strikeThrough')}>
+                <StrikethroughSRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_subscript', 'زیرنویس (Subscript)', 'Subscript')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('subscript')}>
+                <SubscriptRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_superscript', 'بالانویس (Superscript)', 'Superscript')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('superscript')}>
+                <SuperscriptRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_inline_code', 'کد درون‌خطی', 'Inline Code')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={handleInlineCode}>
+                <DataObjectRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+
+          {/* Colors */}
+          <Tooltip title={mt('rich_editor_text_color', 'رنگ متن', 'Text Color')}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!isVisualEditing}
+                onMouseDown={saveSelection}
+                onClick={(e) => setTextColorAnchor(e.currentTarget)}
+              >
+                <FormatColorTextRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_highlight_color', 'رنگ پس‌زمینه متن', 'Highlight Color')}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!isVisualEditing}
+                onMouseDown={saveSelection}
+                onClick={(e) => setBgColorAnchor(e.currentTarget)}
+              >
+                <FormatColorFillRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
 
           <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
 
-          <Button
-            size="small"
-            variant="text"
-            disabled={disabled || sourceMode}
-            onClick={() => execCommand('formatBlock', '<h2>')}
-            sx={{ minWidth: 32, px: 0.75, fontWeight: 700 }}
-          >
-            H2
-          </Button>
-          <Button
-            size="small"
-            variant="text"
-            disabled={disabled || sourceMode}
-            onClick={() => execCommand('formatBlock', '<h3>')}
-            sx={{ minWidth: 32, px: 0.75, fontWeight: 700 }}
-          >
-            H3
-          </Button>
-          <Button
-            size="small"
-            variant="text"
-            disabled={disabled || sourceMode}
-            onClick={() => execCommand('formatBlock', '<p>')}
-            sx={{ minWidth: 28, px: 0.75 }}
-          >
-            P
-          </Button>
-
-          <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
-
+          {/* Lists & Indentation */}
           <Tooltip title={mt('rich_editor_bullet_list', 'فهرست نقطه‌ای', 'Bullet List')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('insertUnorderedList')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('insertUnorderedList')}>
                 <FormatListBulletedRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_numbered_list', 'فهرست شماره‌دار', 'Numbered List')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('insertOrderedList')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('insertOrderedList')}>
                 <FormatListNumberedRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_indent', 'افزایش تورفتگی', 'Increase Indent')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('indent')}>
+                <FormatIndentIncreaseRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_outdent', 'کاهش تورفتگی', 'Decrease Indent')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('outdent')}>
+                <FormatIndentDecreaseRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_blockquote', 'نقل‌قول / بیت برجسته', 'Blockquote')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('formatBlock', '<blockquote>')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('formatBlock', '<blockquote>')}>
                 <FormatQuoteRoundedIcon fontSize="small" />
               </IconButton>
             </span>
@@ -426,40 +839,110 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
 
           <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
 
+          {/* Alignment */}
           <Tooltip title={mt('rich_editor_align_right', 'چینش راست', 'Align Right')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('justifyRight')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('justifyRight')}>
                 <FormatAlignRightRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_align_center', 'چینش وسط', 'Align Center')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('justifyCenter')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('justifyCenter')}>
                 <FormatAlignCenterRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_align_left', 'چینش چپ', 'Align Left')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('justifyLeft')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('justifyLeft')}>
                 <FormatAlignLeftRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_align_justify', 'تراز دوطرفه (Justify)', 'Justify')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('justifyFull')}>
+                <FormatAlignJustifyRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
 
           <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
 
+          {/* Direction RTL / LTR */}
+          <Tooltip title={mt('rich_editor_dir_rtl', 'جهت راست‌به‌چپ (RTL)', 'Direction RTL')}>
+            <span>
+              <ToggleButton
+                size="small"
+                value="rtl"
+                selected={activeDir === 'rtl'}
+                disabled={disabled || sourceMode}
+                onMouseDown={saveSelection}
+                onChange={() => handleSetDirection('rtl')}
+                sx={{ px: 0.75, py: 0.25, gap: 0.25 }}
+              >
+                <FormatTextdirectionRToLRoundedIcon fontSize="small" />
+                <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10 }}>
+                  RTL
+                </Typography>
+              </ToggleButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_dir_ltr', 'جهت چپ‌به‌راست (LTR)', 'Direction LTR')}>
+            <span>
+              <ToggleButton
+                size="small"
+                value="ltr"
+                selected={activeDir === 'ltr'}
+                disabled={disabled || sourceMode}
+                onMouseDown={saveSelection}
+                onChange={() => handleSetDirection('ltr')}
+                sx={{ px: 0.75, py: 0.25, gap: 0.25 }}
+              >
+                <FormatTextdirectionLToRRoundedIcon fontSize="small" />
+                <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10 }}>
+                  LTR
+                </Typography>
+              </ToggleButton>
+            </span>
+          </Tooltip>
+
+          <Divider orientation="vertical" flexItem sx={{ mx: 0.25 }} />
+
+          {/* Links, Table, HR, Clear */}
           <Tooltip title={mt('rich_editor_insert_link', 'افزودن پیوند (Link)', 'Insert Link')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={handleOpenLinkDialog}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={handleOpenLinkDialog}>
                 <LinkRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_unlink', 'حذف پیوند (Unlink)', 'Remove Link')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('unlink')}>
+                <LinkOffRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_insert_table', 'درج جدول', 'Insert Table')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={handleOpenTableDialog}>
+                <TableChartRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_insert_hr', 'درج خط جداکننده', 'Insert Horizontal Line')}>
+            <span>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('insertHorizontalRule')}>
+                <HorizontalRuleRoundedIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
           <Tooltip title={mt('rich_editor_clear_format', 'پاک‌کردن قالب‌بندی', 'Clear Formatting')}>
             <span>
-              <IconButton size="small" disabled={disabled || sourceMode} onClick={() => execCommand('removeFormat')}>
+              <IconButton size="small" disabled={!isVisualEditing} onClick={() => execCommand('removeFormat')}>
                 <FormatClearRoundedIcon fontSize="small" />
               </IconButton>
             </span>
@@ -479,7 +962,10 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
                 variant="outlined"
                 disabled={disabled || uploading}
                 startIcon={uploading ? <CircularProgress size={14} /> : <AddPhotoAlternateRoundedIcon fontSize="small" />}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  saveSelection();
+                  fileInputRef.current?.click();
+                }}
                 sx={{ ml: 0.5 }}
               >
                 {mt('rich_editor_upload_image', 'افزودن تصویر', 'Upload Image')}
@@ -495,6 +981,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
               disabled={disabled}
               startIcon={<PhotoLibraryRoundedIcon fontSize="small" />}
               onClick={() => {
+                saveSelection();
                 setGalleryPage(0);
                 setGalleryOpen(true);
               }}
@@ -505,16 +992,59 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
 
           <Box sx={{ flexGrow: 1 }} />
 
+          <Tooltip title={mt('rich_editor_preview', 'پیش‌نمایش', 'Preview')}>
+            <ToggleButton
+              size="small"
+              value="preview"
+              selected={previewMode}
+              disabled={disabled}
+              onChange={() => {
+                setPreviewMode((prev) => {
+                  const next = !prev;
+                  if (next) setSourceMode(false);
+                  return next;
+                });
+              }}
+              sx={{ px: 0.75, py: 0.25 }}
+            >
+              <VisibilityRoundedIcon fontSize="small" />
+            </ToggleButton>
+          </Tooltip>
+
           <Tooltip title={mt('rich_editor_html_source', 'نمایش و ویرایش کد HTML', 'Toggle HTML Source')}>
             <ToggleButton
               size="small"
               value="html"
               selected={sourceMode}
               disabled={disabled}
-              onChange={() => setSourceMode((prev) => !prev)}
-              sx={{ px: 1, py: 0.25 }}
+              onChange={() => {
+                setSourceMode((prev) => {
+                  const next = !prev;
+                  if (next) setPreviewMode(false);
+                  return next;
+                });
+              }}
+              sx={{ px: 0.75, py: 0.25 }}
             >
               <CodeRoundedIcon fontSize="small" />
+            </ToggleButton>
+          </Tooltip>
+
+          <Tooltip
+            title={
+              fullscreen
+                ? mt('rich_editor_exit_fullscreen', 'خروج از تمام‌صفحه', 'Exit Fullscreen')
+                : mt('rich_editor_fullscreen', 'حالت تمام‌صفحه', 'Fullscreen')
+            }
+          >
+            <ToggleButton
+              size="small"
+              value="fullscreen"
+              selected={fullscreen}
+              onChange={() => setFullscreen((prev) => !prev)}
+              sx={{ px: 0.75, py: 0.25 }}
+            >
+              {fullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
             </ToggleButton>
           </Tooltip>
         </Stack>
@@ -535,7 +1065,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
           <TextField
             fullWidth
             multiline
-            minRows={8}
+            minRows={fullscreen ? 18 : 8}
             disabled={disabled}
             value={value || ''}
             onChange={(e) => {
@@ -543,15 +1073,28 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
               onChange(maxLength > 0 ? next.slice(0, maxLength) : next);
             }}
             sx={{
+              ...(fullscreen ? { flexGrow: 1 } : {}),
               '& .MuiOutlinedInput-notchedOutline': { border: 'none' },
               '& textarea': {
                 fontFamily: 'monospace',
                 fontSize: 13,
                 direction: 'ltr',
                 textAlign: 'left',
-                resize: 'vertical',
-                minHeight: minHeight,
+                resize: fullscreen ? 'none' : 'vertical',
+                minHeight: fullscreen ? '100%' : minHeight,
               },
+            }}
+          />
+        ) : previewMode ? (
+          <Box
+            dir={activeDir}
+            dangerouslySetInnerHTML={{ __html: value || '' }}
+            sx={{
+              minHeight,
+              maxHeight: fullscreen ? 'none' : 560,
+              flexGrow: fullscreen ? 1 : 0,
+              overflowY: 'auto',
+              ...richContentSx,
             }}
           />
         ) : (
@@ -560,35 +1103,21 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
             contentEditable={!disabled}
             suppressContentEditableWarning
             onInput={commitEditorHtml}
-            onBlur={commitEditorHtml}
+            onBlur={() => {
+              saveSelection();
+              commitEditorHtml();
+            }}
+            onKeyUp={saveSelection}
+            onMouseUp={saveSelection}
             data-placeholder={placeholder || ''}
-            dir={resolvedDir}
+            dir={activeDir}
             sx={{
               minHeight,
-              maxHeight: 560,
+              maxHeight: fullscreen ? 'none' : 560,
+              flexGrow: fullscreen ? 1 : 0,
               overflowY: 'auto',
-              resize: 'vertical',
-              p: 2,
-              outline: 'none',
-              direction: resolvedDir,
-              textAlign: resolvedDir === 'rtl' ? 'right' : 'left',
-              lineHeight: 1.85,
-              fontSize: 15,
-              '& blockquote': {
-                borderInlineStart: '3px solid',
-                borderColor: 'primary.main',
-                pl: 2,
-                pr: 2,
-                py: 0.5,
-                my: 1,
-                bgcolor: 'action.hover',
-                borderRadius: 1,
-              },
-              '& img': {
-                maxWidth: '100%',
-                height: 'auto',
-                borderRadius: 1,
-              },
+              resize: fullscreen ? 'none' : 'vertical',
+              ...richContentSx,
               '&:empty:before': {
                 content: 'attr(data-placeholder)',
                 color: 'text.disabled',
@@ -610,21 +1139,138 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
             justifyContent: 'space-between',
             alignItems: 'center',
             bgcolor: 'action.hover',
+            flexWrap: 'wrap',
+            gap: 1,
           }}
         >
           <Typography variant="caption" color={error ? 'error' : 'text.secondary'}>
             {helperText ||
               mt(
                 'rich_editor_hint',
-                'پشتیبانی از تگ‌های HTML، تصویر و تغییر ارتفاع کادر از گوشه پایین',
-                'Supports HTML formatting, images, and vertical resizing from the bottom corner'
+                'پشتیبانی از تگ‌های HTML، تصویر، جدول، تغییر جهت RTL/LTR و تغییر ارتفاع کادر از گوشه پایین',
+                'Supports HTML formatting, images, tables, RTL/LTR direction, and vertical resizing'
               )}
           </Typography>
-          <Typography variant="caption" sx={{ color: charColor, fontWeight: 600 }}>
-            {maxLength > 0 ? `${currentLength} / ${maxLength}` : `${currentLength}`}
-          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Chip
+              size="small"
+              variant="outlined"
+              label={activeDir.toUpperCase()}
+              sx={{ height: 18, fontSize: 10, fontWeight: 700 }}
+            />
+            <Typography variant="caption" color="text.secondary">
+              {wordCount} {mt('rich_editor_words', 'کلمه', 'words')}
+            </Typography>
+            <Typography variant="caption" sx={{ color: charColor, fontWeight: 600 }}>
+              {maxLength > 0 ? `${currentLength} / ${maxLength}` : `${currentLength}`}
+            </Typography>
+          </Stack>
         </Stack>
       </Paper>
+
+      {/* Text Color Popover */}
+      <Popover
+        open={Boolean(textColorAnchor)}
+        anchorEl={textColorAnchor}
+        onClose={() => setTextColorAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      >
+        <Box sx={{ p: 1.5, maxWidth: 220 }}>
+          <Typography variant="caption" sx={{ display: 'block', mb: 1, fontWeight: 600 }}>
+            {mt('rich_editor_text_color', 'رنگ متن', 'Text Color')}
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 0.75, mb: 1 }}>
+            {TEXT_COLOR_PALETTE.map((hex) => (
+              <Box
+                key={hex}
+                onClick={() => {
+                  execCommand('foreColor', hex);
+                  setTextColorAnchor(null);
+                }}
+                sx={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: 0.75,
+                  bgcolor: hex,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  cursor: 'pointer',
+                  '&:hover': { transform: 'scale(1.1)' },
+                }}
+              />
+            ))}
+          </Box>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <input
+              type="color"
+              aria-label="custom text color"
+              onChange={(e) => execCommand('foreColor', e.target.value)}
+              style={{ width: 32, height: 24, border: 'none', padding: 0, cursor: 'pointer', background: 'transparent' }}
+            />
+            <Button
+              size="small"
+              onClick={() => {
+                execCommand('removeFormat');
+                setTextColorAnchor(null);
+              }}
+            >
+              {mt('rich_editor_reset_color', 'پیش‌فرض', 'Default')}
+            </Button>
+          </Stack>
+        </Box>
+      </Popover>
+
+      {/* Highlight Color Popover */}
+      <Popover
+        open={Boolean(bgColorAnchor)}
+        anchorEl={bgColorAnchor}
+        onClose={() => setBgColorAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      >
+        <Box sx={{ p: 1.5, maxWidth: 220 }}>
+          <Typography variant="caption" sx={{ display: 'block', mb: 1, fontWeight: 600 }}>
+            {mt('rich_editor_highlight_color', 'رنگ پس‌زمینه متن', 'Highlight Color')}
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0.75, mb: 1 }}>
+            {HIGHLIGHT_COLOR_PALETTE.map((hex) => (
+              <Box
+                key={hex}
+                onClick={() => {
+                  execCommand('hiliteColor', hex);
+                  setBgColorAnchor(null);
+                }}
+                sx={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: 0.75,
+                  bgcolor: hex,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  cursor: 'pointer',
+                  '&:hover': { transform: 'scale(1.1)' },
+                }}
+              />
+            ))}
+          </Box>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <input
+              type="color"
+              aria-label="custom highlight color"
+              onChange={(e) => execCommand('hiliteColor', e.target.value)}
+              style={{ width: 32, height: 24, border: 'none', padding: 0, cursor: 'pointer', background: 'transparent' }}
+            />
+            <Button
+              size="small"
+              onClick={() => {
+                execCommand('hiliteColor', 'transparent');
+                setBgColorAnchor(null);
+              }}
+            >
+              {mt('rich_editor_reset_color', 'پیش‌فرض', 'Default')}
+            </Button>
+          </Stack>
+        </Box>
+      </Popover>
 
       {/* Link Modal */}
       <Dialog open={linkDialogOpen} onClose={() => setLinkDialogOpen(false)} maxWidth="xs" fullWidth>
@@ -646,6 +1292,10 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
               onChange={(e) => setLinkUrl(e.target.value)}
               slotProps={{ htmlInput: { dir: 'ltr' } }}
             />
+            <FormControlLabel
+              control={<Checkbox checked={linkNewTab} onChange={(e) => setLinkNewTab(e.target.checked)} size="small" />}
+              label={mt('rich_editor_link_new_tab', 'باز شدن در تب جدید', 'Open in new tab')}
+            />
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -653,6 +1303,45 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
             {mt('common_cancel', 'انصراف', 'Cancel')}
           </Button>
           <Button variant="contained" onClick={handleConfirmLink}>
+            {mt('rich_editor_insert', 'درج', 'Insert')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Table Modal */}
+      <Dialog open={tableDialogOpen} onClose={() => setTableDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{mt('rich_editor_insert_table', 'درج جدول', 'Insert Table')}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <TextField
+              fullWidth
+              size="small"
+              type="number"
+              label={mt('rich_editor_table_rows', 'تعداد سطرها', 'Rows')}
+              value={tableRows}
+              onChange={(e) => setTableRows(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              slotProps={{ htmlInput: { min: 1, max: 20 } }}
+            />
+            <TextField
+              fullWidth
+              size="small"
+              type="number"
+              label={mt('rich_editor_table_cols', 'تعداد ستون‌ها', 'Columns')}
+              value={tableCols}
+              onChange={(e) => setTableCols(Math.max(1, Math.min(12, Number(e.target.value) || 1)))}
+              slotProps={{ htmlInput: { min: 1, max: 12 } }}
+            />
+            <FormControlLabel
+              control={<Checkbox checked={tableHeader} onChange={(e) => setTableHeader(e.target.checked)} size="small" />}
+              label={mt('rich_editor_table_header', 'شامل سطر عنوان (Header)', 'Include header row')}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTableDialogOpen(false)}>
+            {mt('common_cancel', 'انصراف', 'Cancel')}
+          </Button>
+          <Button variant="contained" onClick={handleConfirmTable}>
             {mt('rich_editor_insert', 'درج', 'Insert')}
           </Button>
         </DialogActions>
