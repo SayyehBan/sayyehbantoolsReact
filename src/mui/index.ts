@@ -179,3 +179,8 @@ export {
   type RichEditorUploadResult,
   type RichEditorMediaPageResult,
 } from './SayyehBanRichEditor';
+export {
+  SayyehBanLocationSelect,
+  type SayyehBanLocationSelectProps,
+  type GeoLocationOption,
+} from './SayyehBanLocationSelect';
