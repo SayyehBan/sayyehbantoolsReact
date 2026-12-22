@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Chip, Stack, SxProps, Theme, Typography } from '@mui/material';
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
@@ -44,6 +44,7 @@ export interface SayyehBanLocationSelectProps {
   error?: boolean;
   helperText?: string;
   loading?: boolean;
+  enableRealtime?: boolean;
   sx?: SxProps<Theme>;
 }
 
@@ -92,6 +93,7 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
   error = false,
   helperText,
   loading: externalLoading = false,
+  enableRealtime = true,
   sx,
 }) => {
   const { i18n } = useTranslation();
@@ -99,6 +101,7 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
   const { mt } = useMuiTranslator(activeLang, 'rtl');
   const [fetched, setFetched] = useState<GeoLocationOption[]>([]);
   const [fetching, setFetching] = useState(false);
+  const lastQueryRef = useRef('');
 
   const resolvedApiBase = useMemo(
     () => resolveGeoMapBaseUrl(apiBaseUrl, gatewayUrl, geoMapPrefix),
@@ -107,6 +110,7 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
 
   const fetchLocations = useCallback(
     async (query = ''): Promise<GeoLocationOption[]> => {
+      lastQueryRef.current = query;
       if (!resolvedApiBase) return [];
       const params = new URLSearchParams({
         languageCode: activeLang,
@@ -142,6 +146,45 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
       cancelled = true;
     };
   }, [locations, resolvedApiBase, fetchLocations]);
+
+  // Real-time SignalR subscription so dropdown refreshes without page reload when addresses change
+  useEffect(() => {
+    if (!enableRealtime || (locations && locations.length > 0) || !resolvedApiBase) return;
+    let disposed = false;
+    let connection: { stop: () => Promise<void> } | null = null;
+
+    // @ts-ignore - @microsoft/signalr is an optional peerDependency provided by host apps
+    import('@microsoft/signalr')
+      .then(({ HubConnectionBuilder, LogLevel }: any) => {
+        if (disposed) return;
+        const conn = new HubConnectionBuilder()
+          .withUrl(`${resolvedApiBase}/hubs/geomap`)
+          .withAutomaticReconnect()
+          .configureLogging(LogLevel.None)
+          .build();
+
+        const refresh = () => {
+          fetchLocations(lastQueryRef.current)
+            .then((data) => {
+              if (!disposed) setFetched(data);
+            })
+            .catch(() => {});
+        };
+
+        conn.on('LocationChanged', refresh);
+        conn.on('CategoryChanged', refresh);
+        conn.start().catch(() => {});
+        connection = conn;
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      if (connection) {
+        connection.stop().catch(() => {});
+      }
+    };
+  }, [enableRealtime, locations, resolvedApiBase, fetchLocations]);
 
   const items = useMemo<readonly GeoLocationOption[]>(() => {
     if (locations && locations.length > 0) return locations;
