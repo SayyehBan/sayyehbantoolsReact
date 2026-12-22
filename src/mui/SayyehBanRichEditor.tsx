@@ -130,7 +130,7 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
 
   const editorRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const lastHtmlRef = useRef<string>(value || '');
+  const lastHtmlRef = useRef<string | null>(null);
 
   const [sourceMode, setSourceMode] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -152,17 +152,19 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   const [galleryTotal, setGalleryTotal] = useState(0);
   const [shreddingMediaKey, setShreddingMediaKey] = useState<string | null>(null);
 
-  // Sync incoming value when changed externally
+  // Sync incoming value when changed externally or when returning from HTML source mode
   useEffect(() => {
     if (sourceMode) {
-      lastHtmlRef.current = value || '';
+      lastHtmlRef.current = null;
       return;
     }
     const el = editorRef.current;
     if (!el) return;
     const incoming = value || '';
-    if (incoming !== lastHtmlRef.current && el.innerHTML !== incoming) {
-      el.innerHTML = incoming;
+    if (lastHtmlRef.current === null || (incoming !== lastHtmlRef.current && el.innerHTML !== incoming)) {
+      if (el.innerHTML !== incoming) {
+        el.innerHTML = incoming;
+      }
       lastHtmlRef.current = incoming;
     }
   }, [value, sourceMode]);
