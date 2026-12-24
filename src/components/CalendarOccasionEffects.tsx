@@ -1,9 +1,20 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { CalendarOccasionMood } from '../dateTime/calendarApi';
+import { useCalendarDayBanner } from '../hooks/useCalendarDayBanner';
 
 export interface CalendarOccasionEffectsProps {
-  /** 0 = Normal (none), 1 = Celebration (fireworks & joyful colors), 2 = Mourning (black ribbon) */
+  /** 0 = Normal (none), 1 = Celebration (fireworks), 2 = Mourning (black ribbon), 3 = Both Celebration & Mourning */
   occasionMood?: CalendarOccasionMood | number | null;
+  /** Explicitly show fireworks celebration overlay (combinable with hasMourning) */
+  hasCelebration?: boolean;
+  /** Explicitly show black mourning corner ribbon (combinable with hasCelebration) */
+  hasMourning?: boolean;
+  /** Optional API_Calendar base URL when mounted standalone without CalendarDayBanner */
+  apiUrl?: string;
+  /** Language code when apiUrl is provided (default: fa) */
+  languageCode?: string;
+  /** Optional country ID when apiUrl is provided */
+  countryNameId?: number;
   /** Enable/disable visual overlay (default: true) */
   enabled?: boolean;
   /** Direction for corner ribbon placement */
@@ -42,9 +53,15 @@ let activeEffectsOwnerId: string | null = null;
  * - 0 (Normal): nothing rendered
  * - 1 (Celebration): subtle fireworks & joyful festive sparkles without blocking view/clicks
  * - 2 (Mourning): sleek corner black ribbon with subtle shimmer
+ * - 3 (Celebration & Mourning): BOTH fireworks AND black corner ribbon simultaneously
  */
 export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = ({
-  occasionMood = 0,
+  occasionMood,
+  hasCelebration,
+  hasMourning,
+  apiUrl,
+  languageCode = 'fa',
+  countryNameId,
   enabled = true,
   dir = 'rtl',
   title,
@@ -53,8 +70,40 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
   const [isOwner, setIsOwner] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const mood = Number(occasionMood) === 1 ? 1 : Number(occasionMood) === 2 ? 2 : 0;
-  const active = enabled && mood !== 0;
+  const shouldFetchRemote =
+    Boolean(apiUrl && apiUrl.trim()) &&
+    occasionMood === undefined &&
+    hasCelebration === undefined &&
+    hasMourning === undefined;
+
+  const { data: remoteData } = useCalendarDayBanner(
+    shouldFetchRemote ? apiUrl! : '',
+    languageCode,
+    { countryNameId }
+  );
+
+  const resolvedMoodNum = Number(
+    occasionMood !== undefined && occasionMood !== null
+      ? occasionMood
+      : (remoteData?.occasionMood ?? 0)
+  );
+
+  const showFireworks =
+    enabled &&
+    (Boolean(hasCelebration) ||
+      Boolean(remoteData?.hasCelebration && occasionMood === undefined) ||
+      resolvedMoodNum === 1 ||
+      resolvedMoodNum === 3);
+
+  const showMourning =
+    enabled &&
+    (Boolean(hasMourning) ||
+      Boolean(remoteData?.hasMourning && occasionMood === undefined) ||
+      resolvedMoodNum === 2 ||
+      resolvedMoodNum === 3);
+
+  const active = showFireworks || showMourning;
+  const resolvedTitle = title ?? (remoteData?.occasionMoodTitle || undefined);
 
   useEffect(() => {
     if (!active) {
@@ -80,7 +129,7 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
   }, [active, instanceId]);
 
   useEffect(() => {
-    if (!isOwner || mood !== 1) return;
+    if (!isOwner || !showFireworks) return;
     if (typeof window === 'undefined') return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -190,91 +239,92 @@ export const CalendarOccasionEffects: React.FC<CalendarOccasionEffectsProps> = (
       window.cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
-  }, [isOwner, mood]);
+  }, [isOwner, showFireworks]);
 
   if (!active || !isOwner) return null;
 
-  if (mood === 1) {
-    return (
-      <div
-        aria-hidden="true"
-        title={title}
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 150,
-          pointerEvents: 'none',
-          zIndex: 1350,
-          overflow: 'hidden',
-        }}
-      >
-        {/* Subtle joyful top ambient glow */}
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 110,
-            background:
-              'linear-gradient(180deg, rgba(255,209,102,0.12) 0%, rgba(78,205,196,0.06) 45%, rgba(0,0,0,0) 100%)',
-          }}
-        />
-        <canvas
-          ref={canvasRef}
-          style={{
-            width: '100%',
-            height: '100%',
-            display: 'block',
-            pointerEvents: 'none',
-          }}
-        />
-      </div>
-    );
-  }
-
-  // mood === 2: Mourning black corner ribbon
   const isLeftCorner = dir === 'rtl';
 
   return (
-    <div
-      aria-hidden="true"
-      title={title}
-      style={{
-        position: 'fixed',
-        top: 0,
-        ...(isLeftCorner ? { left: 0 } : { right: 0 }),
-        width: 110,
-        height: 110,
-        pointerEvents: 'none',
-        zIndex: 1350,
-        overflow: 'hidden',
-      }}
-    >
-      <style>{`
-        @keyframes sbMourningRibbonPulse {
-          0%, 100% { opacity: 0.88; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.45)); }
-          50% { opacity: 1; filter: drop-shadow(0 3px 10px rgba(0,0,0,0.65)); }
-        }
-      `}</style>
-      <div
-        style={{
-          position: 'absolute',
-          top: 18,
-          ...(isLeftCorner ? { left: -34 } : { right: -34 }),
-          width: 140,
-          height: 24,
-          background:
-            'linear-gradient(135deg, #0b0b0d 0%, #1f2026 50%, #070709 100%)',
-          borderTop: '1px solid rgba(255,255,255,0.16)',
-          borderBottom: '1px solid rgba(255,255,255,0.12)',
-          transform: isLeftCorner ? 'rotate(-45deg)' : 'rotate(45deg)',
-          animation: 'sbMourningRibbonPulse 4s ease-in-out infinite',
-        }}
-      />
-    </div>
+    <>
+      {showFireworks && (
+        <div
+          aria-hidden="true"
+          title={resolvedTitle}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 150,
+            pointerEvents: 'none',
+            zIndex: 1350,
+            overflow: 'hidden',
+          }}
+        >
+          {/* Subtle joyful top ambient glow */}
+          <div
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 110,
+              background:
+                'linear-gradient(180deg, rgba(255,209,102,0.12) 0%, rgba(78,205,196,0.06) 45%, rgba(0,0,0,0) 100%)',
+            }}
+          />
+          <canvas
+            ref={canvasRef}
+            style={{
+              width: '100%',
+              height: '100%',
+              display: 'block',
+              pointerEvents: 'none',
+            }}
+          />
+        </div>
+      )}
+
+      {showMourning && (
+        <div
+          aria-hidden="true"
+          title={resolvedTitle}
+          style={{
+            position: 'fixed',
+            top: 0,
+            ...(isLeftCorner ? { left: 0 } : { right: 0 }),
+            width: 110,
+            height: 110,
+            pointerEvents: 'none',
+            zIndex: 1351,
+            overflow: 'hidden',
+          }}
+        >
+          <style>{`
+            @keyframes sbMourningRibbonPulse {
+              0%, 100% { opacity: 0.88; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.45)); }
+              50% { opacity: 1; filter: drop-shadow(0 3px 10px rgba(0,0,0,0.65)); }
+            }
+          `}</style>
+          <div
+            style={{
+              position: 'absolute',
+              top: 18,
+              ...(isLeftCorner ? { left: -34 } : { right: -34 }),
+              width: 140,
+              height: 24,
+              background:
+                'linear-gradient(135deg, #0b0b0d 0%, #1f2026 50%, #070709 100%)',
+              borderTop: '1px solid rgba(255,255,255,0.16)',
+              borderBottom: '1px solid rgba(255,255,255,0.12)',
+              transform: isLeftCorner ? 'rotate(-45deg)' : 'rotate(45deg)',
+              animation: 'sbMourningRibbonPulse 4s ease-in-out infinite',
+            }}
+          />
+        </div>
+      )}
+    </>
   );
 };
 

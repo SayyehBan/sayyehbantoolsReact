@@ -233,7 +233,7 @@ export function CalendarDayBanner({
       return;
     }
 
-    const cacheKey = `${apiUrl.trim().replace(/\/+$/, '')}|${languageCode}|${resolvedCountryId ?? ''}|${utcKey || data.formattedDate}`;
+    const cacheKey = `${apiUrl.trim().replace(/\/+$/, '')}|${languageCode}|${resolvedCountryId ?? ''}|${utcKey || data.formattedDate}|${data.bannerText}`;
     const now = Date.now();
     const cached = detailsCache.get(cacheKey);
     let pending: Promise<CalendarOccasionItem[]>;
@@ -386,50 +386,67 @@ export function CalendarDayBanner({
     return null;
   }
 
-  const mood = data?.occasionMood ?? 0;
+  const rawMood = data?.occasionMood ?? 0;
+  const hasCelebration = Boolean(data?.hasCelebration || rawMood === 1 || rawMood === 3);
+  const hasMourning = Boolean(data?.hasMourning || rawMood === 2 || rawMood === 3);
+  const mood: 0 | 1 | 2 | 3 =
+    hasCelebration && hasMourning ? 3 : hasCelebration ? 1 : hasMourning ? 2 : 0;
+
+  const celebrationTitle = mt('occ_mood_celebration', 'جشن', 'Celebration');
+  const mourningTitle = mt('occ_mood_mourning', 'عزاداری', 'Mourning');
   const resolvedMoodTitle =
-    mood === 1
-      ? mt('occ_mood_celebration', 'جشن', 'Celebration')
-      : mood === 2
-        ? mt('occ_mood_mourning', 'عزاداری', 'Mourning')
-        : data?.occasionMoodTitle || '';
+    mood === 3
+      ? `${celebrationTitle} + ${mourningTitle}`
+      : mood === 1
+        ? celebrationTitle
+        : mood === 2
+          ? mourningTitle
+          : data?.occasionMoodTitle || '';
   const closeLabel = mt('sb_common_close', 'بستن', 'Close');
 
   const badgeBg =
-    mood === 1
-      ? 'rgba(16, 185, 129, 0.12)'
-      : mood === 2
-        ? 'rgba(30, 30, 36, 0.18)'
-        : data?.isHoliday
-          ? 'rgba(211, 47, 47, 0.08)'
-          : 'rgba(25, 118, 210, 0.06)';
+    mood === 3
+      ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(30, 30, 36, 0.22) 100%)'
+      : mood === 1
+        ? 'rgba(16, 185, 129, 0.12)'
+        : mood === 2
+          ? 'rgba(30, 30, 36, 0.18)'
+          : data?.isHoliday
+            ? 'rgba(211, 47, 47, 0.08)'
+            : 'rgba(25, 118, 210, 0.06)';
 
   const badgeColor =
-    mood === 1
-      ? '#10b981'
-      : mood === 2
-        ? '#9ca3af'
-        : data?.isHoliday
-          ? '#b71c1c'
-          : 'inherit';
+    mood === 3
+      ? '#34d399'
+      : mood === 1
+        ? '#10b981'
+        : mood === 2
+          ? '#9ca3af'
+          : data?.isHoliday
+            ? '#b71c1c'
+            : 'inherit';
 
   const accentColor =
-    mood === 1
+    mood === 3
       ? '#10b981'
-      : mood === 2
-        ? '#94a3b8'
-        : data?.isHoliday
-          ? '#ef4444'
-          : '#38bdf8';
+      : mood === 1
+        ? '#10b981'
+        : mood === 2
+          ? '#94a3b8'
+          : data?.isHoliday
+            ? '#ef4444'
+            : '#38bdf8';
 
   const accentGradient =
-    mood === 1
-      ? 'linear-gradient(90deg, #10b981, #34d399, #fbbf24, #10b981)'
-      : mood === 2
-        ? 'linear-gradient(90deg, #334155, #94a3b8, #475569, #334155)'
-        : data?.isHoliday
-          ? 'linear-gradient(90deg, #ef4444, #f97316, #fb7185, #ef4444)'
-          : 'linear-gradient(90deg, #3b82f6, #38bdf8, #818cf8, #3b82f6)';
+    mood === 3
+      ? 'linear-gradient(90deg, #10b981, #fbbf24, #334155, #94a3b8, #10b981)'
+      : mood === 1
+        ? 'linear-gradient(90deg, #10b981, #34d399, #fbbf24, #10b981)'
+        : mood === 2
+          ? 'linear-gradient(90deg, #334155, #94a3b8, #475569, #334155)'
+          : data?.isHoliday
+            ? 'linear-gradient(90deg, #ef4444, #f97316, #fb7185, #ef4444)'
+            : 'linear-gradient(90deg, #3b82f6, #38bdf8, #818cf8, #3b82f6)';
 
   const handleMouseEnterTrigger = () => {
     setHovered(true);
@@ -499,6 +516,8 @@ export function CalendarDayBanner({
     <>
       <CalendarOccasionEffects
         occasionMood={mood}
+        hasCelebration={hasCelebration}
+        hasMourning={hasMourning}
         enabled={showOccasionEffects}
         dir={dir}
         title={resolvedMoodTitle || undefined}
@@ -524,7 +543,7 @@ export function CalendarDayBanner({
           padding: '6px 12px',
           borderRadius: '10px',
           fontSize: '0.9rem',
-          backgroundColor: badgeBg,
+          background: badgeBg,
           color: badgeColor,
           border: `1px solid ${isHighlighted ? accentColor : 'transparent'}`,
           boxShadow: isHighlighted
@@ -552,17 +571,33 @@ export function CalendarDayBanner({
             {data.occasionScopeTitle}
           </span>
         ) : null}
-        {resolvedMoodTitle && mood !== 0 ? (
+        {hasCelebration ? (
           <span
             style={{
               fontSize: '0.75rem',
               padding: '2px 8px',
               borderRadius: '999px',
-              backgroundColor: mood === 1 ? 'rgba(16, 185, 129, 0.16)' : 'rgba(0, 0, 0, 0.22)',
+              backgroundColor: 'rgba(16, 185, 129, 0.16)',
+              color: '#10b981',
               flexShrink: 0,
             }}
           >
-            {resolvedMoodTitle}
+            {celebrationTitle}
+          </span>
+        ) : null}
+        {hasMourning ? (
+          <span
+            style={{
+              fontSize: '0.75rem',
+              padding: '2px 8px',
+              borderRadius: '999px',
+              backgroundColor: 'rgba(15, 23, 42, 0.36)',
+              color: '#cbd5e1',
+              border: '1px solid rgba(148, 163, 184, 0.28)',
+              flexShrink: 0,
+            }}
+          >
+            {mourningTitle}
           </span>
         ) : null}
         {hasDetails ? (

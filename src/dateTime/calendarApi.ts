@@ -3,7 +3,7 @@ import { getPersianOccasion, miladiToShahanshahi, parseDateInput } from './shaha
 
 export type CalendarOccasionScope = 0 | 1 | 2 | 3;
 export type CalendarHolidayType = 0 | 1 | 2 | 3;
-export type CalendarOccasionMood = 0 | 1 | 2;
+export type CalendarOccasionMood = 0 | 1 | 2 | 3;
 
 export interface CalendarOccasionItem {
   occasionId: number;
@@ -59,6 +59,8 @@ export interface CalendarDayInfo {
   occasionScopeTitle: string;
   occasionMood?: CalendarOccasionMood;
   occasionMoodTitle?: string;
+  hasCelebration?: boolean;
+  hasMourning?: boolean;
   nationalOccasionSummary: string | null;
   globalOccasionSummary: string | null;
   bannerText: string;
@@ -81,6 +83,8 @@ export interface CalendarDayBannerData {
   occasionScopeTitle: string;
   occasionMood?: CalendarOccasionMood;
   occasionMoodTitle?: string;
+  hasCelebration?: boolean;
+  hasMourning?: boolean;
   bannerText: string;
   bannerTextNativeDigits: string;
   utcTimestamp: string;
@@ -105,6 +109,8 @@ export interface CalendarApiRequestOptions {
   utcDate?: Date | string;
   nativeDigits?: boolean;
   includeHolidayTag?: boolean;
+  refreshIntervalMs?: number;
+  enableRealtime?: boolean;
   signal?: AbortSignal;
   fetcher?: typeof fetch;
 }
