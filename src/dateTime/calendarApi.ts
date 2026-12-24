@@ -84,6 +84,7 @@ export interface CalendarDayBannerData {
   bannerText: string;
   bannerTextNativeDigits: string;
   utcTimestamp: string;
+  occasions?: CalendarOccasionItem[];
 }
 
 export interface CalendarMonthView {
