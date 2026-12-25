@@ -28,6 +28,7 @@ export interface SayyehBanLocationSelectProps {
   apiBaseUrl?: string;
   gatewayUrl?: string;
   geoMapPrefix?: string;
+  fallbackApiBaseUrl?: string;
   languageCode?: string;
   take?: number;
   searchable?: boolean;
@@ -77,6 +78,7 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
   apiBaseUrl,
   gatewayUrl,
   geoMapPrefix = 'geo-map',
+  fallbackApiBaseUrl,
   languageCode,
   take = 30,
   searchable = true,
@@ -107,11 +109,17 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
     () => resolveGeoMapBaseUrl(apiBaseUrl, gatewayUrl, geoMapPrefix),
     [apiBaseUrl, gatewayUrl, geoMapPrefix]
   );
+  const cleanFallbackBase = useMemo(
+    () => (fallbackApiBaseUrl ? fallbackApiBaseUrl.replace(/\/+$/, '') : ''),
+    [fallbackApiBaseUrl]
+  );
+  const activeHubBaseRef = useRef<string>(resolvedApiBase);
 
   const fetchLocations = useCallback(
     async (query = ''): Promise<GeoLocationOption[]> => {
       lastQueryRef.current = query;
-      if (!resolvedApiBase) return [];
+      const candidates = [resolvedApiBase, cleanFallbackBase].filter(Boolean);
+      if (candidates.length === 0) return [];
       const params = new URLSearchParams({
         languageCode: activeLang,
         take: String(take),
@@ -119,12 +127,21 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
       if (query.trim()) {
         params.set('searchText', query.trim());
       }
-      const resp = await fetch(`${resolvedApiBase}/api/v1/Locations/Search?${params.toString()}`);
-      if (!resp.ok) return [];
-      const data = await resp.json();
-      return Array.isArray(data) ? data : [];
+      for (const base of candidates) {
+        try {
+          const resp = await fetch(`${base}/api/v1/Locations/Search?${params.toString()}`);
+          if (resp.ok) {
+            activeHubBaseRef.current = base;
+            const data = await resp.json();
+            return Array.isArray(data) ? data : [];
+          }
+        } catch {
+          // try next candidate base URL
+        }
+      }
+      return [];
     },
-    [resolvedApiBase, activeLang, take]
+    [resolvedApiBase, cleanFallbackBase, activeLang, take]
   );
 
   useEffect(() => {
@@ -149,7 +166,8 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
 
   // Real-time SignalR subscription so dropdown refreshes without page reload when addresses change
   useEffect(() => {
-    if (!enableRealtime || (locations && locations.length > 0) || !resolvedApiBase) return;
+    const hubBase = activeHubBaseRef.current || resolvedApiBase || cleanFallbackBase;
+    if (!enableRealtime || (locations && locations.length > 0) || !hubBase) return;
     let disposed = false;
     let connection: { stop: () => Promise<void> } | null = null;
 
@@ -158,7 +176,7 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
       .then(({ HubConnectionBuilder, LogLevel }: any) => {
         if (disposed) return;
         const conn = new HubConnectionBuilder()
-          .withUrl(`${resolvedApiBase}/hubs/geomap`)
+          .withUrl(`${hubBase}/hubs/geomap`)
           .withAutomaticReconnect()
           .configureLogging(LogLevel.None)
           .build();
@@ -173,7 +191,19 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
 
         conn.on('LocationChanged', refresh);
         conn.on('CategoryChanged', refresh);
-        conn.start().catch(() => {});
+        conn.start().catch(() => {
+          if (!disposed && cleanFallbackBase && hubBase !== cleanFallbackBase) {
+            const fbConn = new HubConnectionBuilder()
+              .withUrl(`${cleanFallbackBase}/hubs/geomap`)
+              .withAutomaticReconnect()
+              .configureLogging(LogLevel.None)
+              .build();
+            fbConn.on('LocationChanged', refresh);
+            fbConn.on('CategoryChanged', refresh);
+            fbConn.start().catch(() => {});
+            connection = fbConn;
+          }
+        });
         connection = conn;
       })
       .catch(() => {});
@@ -184,7 +214,7 @@ export const SayyehBanLocationSelect: React.FC<SayyehBanLocationSelectProps> = (
         connection.stop().catch(() => {});
       }
     };
-  }, [enableRealtime, locations, resolvedApiBase, fetchLocations]);
+  }, [enableRealtime, locations, resolvedApiBase, cleanFallbackBase, fetchLocations]);
 
   const items = useMemo<readonly GeoLocationOption[]>(() => {
     if (locations && locations.length > 0) return locations;

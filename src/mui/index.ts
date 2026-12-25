@@ -184,3 +184,15 @@ export {
   type SayyehBanLocationSelectProps,
   type GeoLocationOption,
 } from './SayyehBanLocationSelect';
+export {
+  SayyehBanFirstNameTooltip,
+  type SayyehBanFirstNameTooltipProps,
+  type FirstNameTooltipData,
+  type FirstNameOriginItem,
+  type FirstNameGenderItem,
+} from './SayyehBanFirstNameTooltip';
+export {
+  SayyehBanLastNameTooltip,
+  type SayyehBanLastNameTooltipProps,
+  type LastNameTooltipData,
+} from './SayyehBanLastNameTooltip';
