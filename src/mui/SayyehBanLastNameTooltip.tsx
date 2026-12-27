@@ -149,7 +149,7 @@ export const SayyehBanLastNameTooltip: React.FC<SayyehBanLastNameTooltipProps> =
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mb: 0.5 }}>
               <AccountTreeOutlinedIcon sx={{ fontSize: 15 }} />
               <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                {mt('name_tooltip_origins', 'ریشه نام', 'Name Origins')}:
+                {mt('lastname_tooltip_origins', 'ریشه نام خانوادگی', 'Last Name Origins')}:
               </Typography>
             </Stack>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5 }}>

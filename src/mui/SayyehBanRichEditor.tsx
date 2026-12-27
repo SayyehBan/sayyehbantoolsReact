@@ -19,10 +19,12 @@ import {
   Grid,
   IconButton,
   InputAdornment,
+  Menu,
   MenuItem,
   Paper,
   Popover,
   Select,
+  Slider,
   Stack,
   TextField,
   ToggleButton,
@@ -65,6 +67,15 @@ import FormatClearRoundedIcon from '@mui/icons-material/FormatClearRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
+import ImageRoundedIcon from '@mui/icons-material/ImageRounded';
+import VideoLibraryRoundedIcon from '@mui/icons-material/VideoLibraryRounded';
+import SentimentSatisfiedAltRoundedIcon from '@mui/icons-material/SentimentSatisfiedAltRounded';
+import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
+import AspectRatioRoundedIcon from '@mui/icons-material/AspectRatioRounded';
+import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
+import LockOpenRoundedIcon from '@mui/icons-material/LockOpenRounded';
 import { useMuiTranslator } from './muiI18n';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
 import { getLanguageDirection } from '../languages/supportedLanguages';
@@ -157,6 +168,21 @@ const HIGHLIGHT_COLOR_PALETTE = [
   '#1e293b',
 ];
 
+const EMOJI_GROUPS: { labelFa: string; labelEn: string; items: string[] }[] = [
+  {
+    labelFa: 'پرکاربرد',
+    labelEn: 'Common',
+    items: ['😀', '😊', '😍', '🙏', '👍', '👏', '❤️', '🌟', '🔥', '✅', '⚠️', '📌', '🎉', '💡', '🔎', '📝'],
+  },
+  {
+    labelFa: 'فرهنگی و رسمی',
+    labelEn: 'Culture & Docs',
+    items: ['🏛️', '📜', '📖', '✒️', '📅', '🗺️', '📍', '🧭', '⚖️', '🛡️', '👑', '🪪', '📸', '🎬', '🎵', '🏷️'],
+  },
+];
+
+const IMAGE_WIDTH_PRESETS = ['25%', '50%', '75%', '100%', '150px', '300px', '480px'];
+
 const FONT_SIZE_OPTIONS = ['12px', '14px', '15px', '16px', '18px', '20px', '24px', '28px', '32px'];
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'TD', 'TH']);
@@ -211,9 +237,11 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
     dir === 'auto' ? getLanguageDirection(normalizedLang) : dir;
 
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const bodyWrapperRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastHtmlRef = useRef<string | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
+  const selectedImgRef = useRef<HTMLImageElement | null>(null);
 
   const [activeDir, setActiveDir] = useState<'rtl' | 'ltr'>(resolvedDir);
   const [sourceMode, setSourceMode] = useState(false);
@@ -226,9 +254,41 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Color popovers
+  // TinyMCE-style top menu bar anchor
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
+
+  // Color & Emoji popovers
   const [textColorAnchor, setTextColorAnchor] = useState<HTMLElement | null>(null);
   const [bgColorAnchor, setBgColorAnchor] = useState<HTMLElement | null>(null);
+  const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
+
+  // Image URL / Media Embed dialogs
+  const [imageUrlDialogOpen, setImageUrlDialogOpen] = useState(false);
+  const [imageUrlInput, setImageUrlInput] = useState('https://');
+  const [imageAltInput, setImageAltInput] = useState('');
+  const [imageWidthInput, setImageWidthInput] = useState('320px');
+
+  const [mediaDialogOpen, setMediaDialogOpen] = useState(false);
+  const [mediaUrlInput, setMediaUrlInput] = useState('https://');
+  const [mediaWidthInput, setMediaWidthInput] = useState('100%');
+  const [mediaHeightInput, setMediaHeightInput] = useState('320px');
+
+  // Selected image resize state
+  const [imgOverlayRect, setImgOverlayRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    naturalWidth: number;
+    naturalHeight: number;
+    alt: string;
+    align: 'none' | 'left' | 'center' | 'right';
+  } | null>(null);
+  const [keepAspectRatio, setKeepAspectRatio] = useState(true);
+  const [customImgW, setCustomImgW] = useState<string>('');
+  const [customImgH, setCustomImgH] = useState<string>('');
+  const [customImgAlt, setCustomImgAlt] = useState<string>('');
 
   // Link dialog state
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -432,11 +492,148 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
     );
   };
 
-  const handleInsertImage = (imgUrl: string, altText?: string) => {
+  const handleInsertImage = (imgUrl: string, altText?: string, widthStyle?: string) => {
     const safeUrl = escapeHtmlAttr(imgUrl);
     const safeAlt = escapeHtmlAttr(altText || 'image');
-    const html = `<img src="${safeUrl}" alt="${safeAlt}" style="max-width:100%;height:auto;border-radius:8px;margin:8px 0;" />`;
+    const wRule = widthStyle && widthStyle.trim() ? `width:${escapeHtmlAttr(widthStyle.trim())};` : '';
+    const html = `<img src="${safeUrl}" alt="${safeAlt}" style="${wRule}max-width:100%;height:auto;border-radius:8px;margin:8px 0;" />`;
     insertHtmlAtCursor(html);
+  };
+
+  const syncSelectedImgOverlay = (img: HTMLImageElement | null) => {
+    if (!img || !bodyWrapperRef.current || !editorRef.current || !editorRef.current.contains(img)) {
+      selectedImgRef.current = null;
+      setImgOverlayRect(null);
+      return;
+    }
+    selectedImgRef.current = img;
+    const wrapRect = bodyWrapperRef.current.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    const ml = img.style.marginLeft;
+    const mr = img.style.marginRight;
+    const disp = img.style.display;
+    let align: 'none' | 'left' | 'center' | 'right' = 'none';
+    if (disp === 'block' && ml === 'auto' && mr === 'auto') align = 'center';
+    else if (disp === 'block' && ml === 'auto' && (mr === '0px' || mr === '0')) align = 'right';
+    else if (disp === 'block' && mr === 'auto' && (ml === '0px' || ml === '0')) align = 'left';
+
+    const wPx = Math.max(24, Math.round(imgRect.width));
+    const hPx = Math.max(24, Math.round(imgRect.height));
+    setCustomImgW(String(wPx));
+    setCustomImgH(String(hPx));
+    setCustomImgAlt(img.getAttribute('alt') || '');
+    setImgOverlayRect({
+      top: imgRect.top - wrapRect.top + bodyWrapperRef.current.scrollTop,
+      left: imgRect.left - wrapRect.left + bodyWrapperRef.current.scrollLeft,
+      width: wPx,
+      height: hPx,
+      naturalWidth: img.naturalWidth || wPx,
+      naturalHeight: img.naturalHeight || hPx,
+      alt: img.getAttribute('alt') || '',
+      align,
+    });
+  };
+
+  useEffect(() => {
+    if (sourceMode || previewMode || disabled) {
+      selectedImgRef.current = null;
+      setImgOverlayRect(null);
+    }
+  }, [sourceMode, previewMode, disabled]);
+
+  const applySelectedImgSize = (widthCss: string, heightCss: string = 'auto') => {
+    const img = selectedImgRef.current;
+    if (!img) return;
+    img.removeAttribute('width');
+    img.removeAttribute('height');
+    img.style.width = widthCss;
+    img.style.height = heightCss;
+    img.style.maxWidth = '100%';
+    commitEditorHtml();
+    requestAnimationFrame(() => syncSelectedImgOverlay(img));
+  };
+
+  const applySelectedImgAlign = (align: 'none' | 'left' | 'center' | 'right') => {
+    const img = selectedImgRef.current;
+    if (!img) return;
+    if (align === 'center') {
+      img.style.display = 'block';
+      img.style.marginLeft = 'auto';
+      img.style.marginRight = 'auto';
+    } else if (align === 'right') {
+      img.style.display = 'block';
+      img.style.marginLeft = 'auto';
+      img.style.marginRight = '0';
+    } else if (align === 'left') {
+      img.style.display = 'block';
+      img.style.marginLeft = '0';
+      img.style.marginRight = 'auto';
+    } else {
+      img.style.display = 'inline-block';
+      img.style.marginLeft = '0';
+      img.style.marginRight = '0';
+    }
+    commitEditorHtml();
+    requestAnimationFrame(() => syncSelectedImgOverlay(img));
+  };
+
+  const startCornerResize = (e: React.MouseEvent, edgeSign: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const img = selectedImgRef.current;
+    if (!img) return;
+    const startX = e.clientX;
+    const startRect = img.getBoundingClientRect();
+    const startW = Math.max(40, startRect.width);
+    const ratio = (img.naturalHeight || startRect.height || 1) / (img.naturalWidth || startRect.width || 1);
+
+    const onMove = (mv: MouseEvent) => {
+      const delta = (mv.clientX - startX) * edgeSign;
+      const nextW = Math.max(48, Math.min(1400, Math.round(startW + delta)));
+      img.style.width = `${nextW}px`;
+      img.style.height = keepAspectRatio ? 'auto' : `${Math.max(36, Math.round(nextW * ratio))}px`;
+      img.style.maxWidth = '100%';
+      syncSelectedImgOverlay(img);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      commitEditorHtml();
+      syncSelectedImgOverlay(img);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const handlePrintContent = () => {
+    if (typeof window === 'undefined') return;
+    const w = window.open('', '_blank', 'width=900,height=700');
+    if (!w) return;
+    w.document.write(
+      `<!DOCTYPE html><html dir="${activeDir}"><head><meta charset="utf-8"><title>${escapeHtmlText(label || 'Document')}</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;line-height:1.8;}img{max-width:100%;height:auto;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #cbd5e1;padding:6px 10px;}</style></head><body>${value || ''}</body></html>`
+    );
+    w.document.close();
+    w.focus();
+    w.print();
+  };
+
+  const handleInsertMediaEmbed = () => {
+    const raw = mediaUrlInput.trim();
+    if (!raw) return;
+    const safeW = escapeHtmlAttr(mediaWidthInput.trim() || '100%');
+    const safeH = escapeHtmlAttr(mediaHeightInput.trim() || '320px');
+    let embedHtml = '';
+    const ytMatch = raw.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    if (ytMatch) {
+      const ytUrl = `https://www.youtube.com/embed/${ytMatch[1]}`;
+      embedHtml = `<div style="margin:10px 0;"><iframe src="${escapeHtmlAttr(ytUrl)}" style="width:${safeW};height:${safeH};border:none;border-radius:8px;" allowfullscreen></iframe></div><p><br/></p>`;
+    } else if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(raw)) {
+      embedHtml = `<div style="margin:10px 0;"><audio controls src="${escapeHtmlAttr(raw)}" style="width:${safeW};"></audio></div><p><br/></p>`;
+    } else {
+      embedHtml = `<div style="margin:10px 0;"><video controls src="${escapeHtmlAttr(raw)}" style="width:${safeW};max-height:${safeH};border-radius:8px;"></video></div><p><br/></p>`;
+    }
+    insertHtmlAtCursor(embedHtml);
+    setMediaDialogOpen(false);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -653,6 +850,210 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
           ...(fullscreen ? { flexGrow: 1, display: 'flex', flexDirection: 'column' } : {}),
         }}
       >
+        {/* TinyMCE-Style Classic MenuBar (File | Edit | Insert | View | Format | Table | Tools) */}
+        <Stack
+          direction="row"
+          spacing={0.5}
+          sx={{
+            px: 1,
+            py: 0.4,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.default',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
+        >
+          {[
+            { key: 'file', label: mt('rich_editor_menu_file', 'فایل', 'File') },
+            { key: 'edit', label: mt('rich_editor_menu_edit', 'ویرایش', 'Edit') },
+            { key: 'insert', label: mt('rich_editor_menu_insert', 'درج', 'Insert') },
+            { key: 'view', label: mt('rich_editor_menu_view', 'نمایش', 'View') },
+            { key: 'format', label: mt('rich_editor_menu_format', 'قالب', 'Format') },
+            { key: 'table', label: mt('rich_editor_menu_table', 'جدول', 'Table') },
+            { key: 'tools', label: mt('rich_editor_menu_tools', 'ابزارها', 'Tools') },
+          ].map((m) => (
+            <Button
+              key={m.key}
+              size="small"
+              color="inherit"
+              disabled={disabled}
+              endIcon={<KeyboardArrowDownRoundedIcon sx={{ fontSize: 14 }} />}
+              onMouseDown={saveSelection}
+              onClick={(e) => {
+                setMenuAnchorEl(e.currentTarget);
+                setOpenMenuKey(m.key);
+              }}
+              sx={{ minWidth: 'auto', px: 1, py: 0.2, fontSize: 12, textTransform: 'none' }}
+            >
+              {m.label}
+            </Button>
+          ))}
+        </Stack>
+
+        <Menu
+          open={Boolean(openMenuKey && menuAnchorEl)}
+          anchorEl={menuAnchorEl}
+          onClose={() => {
+            setOpenMenuKey(null);
+            setMenuAnchorEl(null);
+          }}
+        >
+          {openMenuKey === 'file' && [
+            <MenuItem
+              key="new"
+              onClick={() => {
+                setOpenMenuKey(null);
+                onChange('');
+                if (editorRef.current) editorRef.current.innerHTML = '';
+              }}
+            >
+              {mt('rich_editor_menu_new_doc', 'سند جدید (پاک‌کردن محتوا)', 'New Document')}
+            </MenuItem>,
+            <MenuItem
+              key="print"
+              onClick={() => {
+                setOpenMenuKey(null);
+                handlePrintContent();
+              }}
+            >
+              {mt('rich_editor_print', 'چاپ (Print)', 'Print')}
+            </MenuItem>,
+          ]}
+          {openMenuKey === 'edit' && [
+            <MenuItem key="undo" onClick={() => { setOpenMenuKey(null); execCommand('undo'); }}>
+              {mt('rich_editor_undo', 'بازگشت (Undo)', 'Undo')}
+            </MenuItem>,
+            <MenuItem key="redo" onClick={() => { setOpenMenuKey(null); execCommand('redo'); }}>
+              {mt('rich_editor_redo', 'انجام مجدد (Redo)', 'Redo')}
+            </MenuItem>,
+            <MenuItem key="selectAll" onClick={() => { setOpenMenuKey(null); execCommand('selectAll'); }}>
+              {mt('rich_editor_select_all', 'انتخاب همه', 'Select All')}
+            </MenuItem>,
+            <MenuItem key="clear" onClick={() => { setOpenMenuKey(null); execCommand('removeFormat'); }}>
+              {mt('rich_editor_clear_format', 'پاک‌کردن قالب‌بندی', 'Clear Formatting')}
+            </MenuItem>,
+          ]}
+          {openMenuKey === 'insert' && [
+            ...(onUploadImage
+              ? [
+                  <MenuItem
+                    key="upImg"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    {mt('rich_editor_upload_image', 'آپلود تصویر', 'Upload Image')}
+                  </MenuItem>,
+                ]
+              : []),
+            ...(onFetchMediaLibrary
+              ? [
+                  <MenuItem
+                    key="galImg"
+                    onClick={() => {
+                      setOpenMenuKey(null);
+                      setGalleryPage(0);
+                      setGalleryOpen(true);
+                    }}
+                  >
+                    {mt('rich_editor_browse_media', 'انتخاب تصویر از گالری', 'Media Library')}
+                  </MenuItem>,
+                ]
+              : []),
+            <MenuItem
+              key="urlImg"
+              onClick={() => {
+                setOpenMenuKey(null);
+                saveSelection();
+                setImageUrlInput('https://');
+                setImageAltInput('');
+                setImageWidthInput('320px');
+                setImageUrlDialogOpen(true);
+              }}
+            >
+              {mt('rich_editor_image_url', 'درج تصویر با نشانی اینترنتی (URL)', 'Insert Image by URL')}
+            </MenuItem>,
+            <MenuItem
+              key="media"
+              onClick={() => {
+                setOpenMenuKey(null);
+                saveSelection();
+                setMediaUrlInput('https://');
+                setMediaDialogOpen(true);
+              }}
+            >
+              {mt('rich_editor_insert_media', 'درج ویدئو / صوت (Media)', 'Insert Video / Media')}
+            </MenuItem>,
+            <MenuItem key="link" onClick={() => { setOpenMenuKey(null); handleOpenLinkDialog(); }}>
+              {mt('rich_editor_insert_link', 'افزودن پیوند (Link)', 'Insert Link')}
+            </MenuItem>,
+            <MenuItem key="hr" onClick={() => { setOpenMenuKey(null); execCommand('insertHorizontalRule'); }}>
+              {mt('rich_editor_insert_hr', 'درج خط جداکننده', 'Horizontal Line')}
+            </MenuItem>,
+          ]}
+          {openMenuKey === 'view' && [
+            <MenuItem
+              key="prev"
+              onClick={() => {
+                setOpenMenuKey(null);
+                setPreviewMode((p) => !p);
+                setSourceMode(false);
+              }}
+            >
+              {mt('rich_editor_preview', 'پیش‌نمایش', 'Preview')}
+            </MenuItem>,
+            <MenuItem
+              key="src"
+              onClick={() => {
+                setOpenMenuKey(null);
+                setSourceMode((p) => !p);
+                setPreviewMode(false);
+              }}
+            >
+              {mt('rich_editor_html_source', 'نمایش و ویرایش کد HTML', 'Source Code')}
+            </MenuItem>,
+            <MenuItem
+              key="fs"
+              onClick={() => {
+                setOpenMenuKey(null);
+                setFullscreen((p) => !p);
+              }}
+            >
+              {mt('rich_editor_fullscreen', 'تمام‌صفحه', 'Fullscreen')}
+            </MenuItem>,
+          ]}
+          {openMenuKey === 'format' && [
+            <MenuItem key="b" onClick={() => { setOpenMenuKey(null); execCommand('bold'); }}>{mt('rich_editor_bold', 'ضخیم (Bold)', 'Bold')}</MenuItem>,
+            <MenuItem key="i" onClick={() => { setOpenMenuKey(null); execCommand('italic'); }}>{mt('rich_editor_italic', 'مورب (Italic)', 'Italic')}</MenuItem>,
+            <MenuItem key="u" onClick={() => { setOpenMenuKey(null); execCommand('underline'); }}>{mt('rich_editor_underline', 'زیرخط (Underline)', 'Underline')}</MenuItem>,
+            <MenuItem key="s" onClick={() => { setOpenMenuKey(null); execCommand('strikeThrough'); }}>{mt('rich_editor_strikethrough', 'خط‌خورده', 'Strikethrough')}</MenuItem>,
+            <MenuItem key="rtl" onClick={() => { setOpenMenuKey(null); handleSetDirection('rtl'); }}>{mt('rich_editor_dir_rtl', 'جهت RTL', 'Direction RTL')}</MenuItem>,
+            <MenuItem key="ltr" onClick={() => { setOpenMenuKey(null); handleSetDirection('ltr'); }}>{mt('rich_editor_dir_ltr', 'جهت LTR', 'Direction LTR')}</MenuItem>,
+          ]}
+          {openMenuKey === 'table' && [
+            <MenuItem key="insTbl" onClick={() => { setOpenMenuKey(null); handleOpenTableDialog(); }}>
+              {mt('rich_editor_insert_table', 'درج جدول جدید', 'Insert Table')}
+            </MenuItem>,
+          ]}
+          {openMenuKey === 'tools' && [
+            <MenuItem
+              key="srcTool"
+              onClick={() => {
+                setOpenMenuKey(null);
+                setSourceMode((p) => !p);
+                setPreviewMode(false);
+              }}
+            >
+              {mt('rich_editor_html_source', 'کد منبع HTML', 'Source Code')}
+            </MenuItem>,
+            <MenuItem key="clr" onClick={() => { setOpenMenuKey(null); execCommand('removeFormat'); }}>
+              {mt('rich_editor_clear_format', 'پاک‌کردن قالب‌بندی', 'Clear Formatting')}
+            </MenuItem>,
+          ]}
+        </Menu>
+
         {/* Formatting Toolbar */}
         <Stack
           direction="row"
@@ -947,6 +1348,59 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
               </IconButton>
             </span>
           </Tooltip>
+          <Tooltip title={mt('rich_editor_image_url', 'درج تصویر با نشانی (URL)', 'Insert Image URL')}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!isVisualEditing}
+                onMouseDown={saveSelection}
+                onClick={() => {
+                  saveSelection();
+                  setImageUrlInput('https://');
+                  setImageAltInput('');
+                  setImageWidthInput('320px');
+                  setImageUrlDialogOpen(true);
+                }}
+              >
+                <ImageRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_insert_media', 'درج ویدئو / صوت', 'Insert Video / Media')}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!isVisualEditing}
+                onMouseDown={saveSelection}
+                onClick={() => {
+                  saveSelection();
+                  setMediaUrlInput('https://');
+                  setMediaDialogOpen(true);
+                }}
+              >
+                <VideoLibraryRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_insert_emoji', 'درج ایموجی', 'Insert Emoji')}>
+            <span>
+              <IconButton
+                size="small"
+                disabled={!isVisualEditing}
+                onMouseDown={saveSelection}
+                onClick={(e) => setEmojiAnchor(e.currentTarget)}
+              >
+                <SentimentSatisfiedAltRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title={mt('rich_editor_print', 'چاپ', 'Print')}>
+            <span>
+              <IconButton size="small" disabled={disabled} onClick={handlePrintContent}>
+                <PrintRoundedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
 
           {onUploadImage && (
             <>
@@ -1098,33 +1552,272 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
             }}
           />
         ) : (
-          <Box
-            ref={editorRef}
-            contentEditable={!disabled}
-            suppressContentEditableWarning
-            onInput={commitEditorHtml}
-            onBlur={() => {
-              saveSelection();
-              commitEditorHtml();
-            }}
-            onKeyUp={saveSelection}
-            onMouseUp={saveSelection}
-            data-placeholder={placeholder || ''}
-            dir={activeDir}
-            sx={{
-              minHeight,
-              maxHeight: fullscreen ? 'none' : 560,
-              flexGrow: fullscreen ? 1 : 0,
-              overflowY: 'auto',
-              resize: fullscreen ? 'none' : 'vertical',
-              ...richContentSx,
-              '&:empty:before': {
-                content: 'attr(data-placeholder)',
-                color: 'text.disabled',
-                pointerEvents: 'none',
-              },
-            }}
-          />
+          <Box ref={bodyWrapperRef} sx={{ position: 'relative', ...(fullscreen ? { flexGrow: 1, display: 'flex', flexDirection: 'column' } : {}) }}>
+            <Box
+              ref={editorRef}
+              contentEditable={!disabled}
+              suppressContentEditableWarning
+              onInput={() => {
+                commitEditorHtml();
+                if (selectedImgRef.current) syncSelectedImgOverlay(selectedImgRef.current);
+              }}
+              onClick={(e) => {
+                const target = e.target as HTMLElement | null;
+                if (target && target.tagName === 'IMG') {
+                  syncSelectedImgOverlay(target as HTMLImageElement);
+                } else {
+                  syncSelectedImgOverlay(null);
+                }
+              }}
+              onBlur={() => {
+                saveSelection();
+                commitEditorHtml();
+              }}
+              onKeyUp={saveSelection}
+              onMouseUp={saveSelection}
+              data-placeholder={placeholder || ''}
+              dir={activeDir}
+              sx={{
+                minHeight,
+                maxHeight: fullscreen ? 'none' : 560,
+                flexGrow: fullscreen ? 1 : 0,
+                overflowY: 'auto',
+                resize: fullscreen ? 'none' : 'vertical',
+                ...richContentSx,
+                '& img': {
+                  maxWidth: '100%',
+                  height: 'auto',
+                  borderRadius: 1,
+                  cursor: 'pointer',
+                },
+                '&:empty:before': {
+                  content: 'attr(data-placeholder)',
+                  color: 'text.disabled',
+                  pointerEvents: 'none',
+                },
+              }}
+            />
+
+            {/* Interactive Image Resize Overlay & Floating Size/Alignment Bar */}
+            {imgOverlayRect && (
+              <>
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    top: imgOverlayRect.top,
+                    left: imgOverlayRect.left,
+                    width: imgOverlayRect.width,
+                    height: imgOverlayRect.height,
+                    border: '2px solid',
+                    borderColor: 'primary.main',
+                    boxShadow: '0 0 0 2px rgba(99,102,241,0.22)',
+                    pointerEvents: 'none',
+                    zIndex: 4,
+                  }}
+                >
+                  {/* Dimension badge */}
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      bottom: 4,
+                      left: 4,
+                      px: 0.75,
+                      py: 0.2,
+                      borderRadius: 0.75,
+                      bgcolor: 'rgba(15,23,42,0.85)',
+                      color: '#fff',
+                      fontSize: 10,
+                      fontFamily: 'monospace',
+                    }}
+                  >
+                    {imgOverlayRect.width} × {imgOverlayRect.height}
+                  </Box>
+                  {/* Bottom-right & bottom-left corner drag handles */}
+                  <Box
+                    onMouseDown={(e) => startCornerResize(e, 1)}
+                    title={mt('rich_editor_drag_resize', 'بکشید تا تغییر سایز یابد', 'Drag to resize')}
+                    sx={{
+                      position: 'absolute',
+                      right: -6,
+                      bottom: -6,
+                      width: 12,
+                      height: 12,
+                      borderRadius: '2px',
+                      bgcolor: 'primary.main',
+                      border: '2px solid #fff',
+                      cursor: 'nwse-resize',
+                      pointerEvents: 'auto',
+                    }}
+                  />
+                  <Box
+                    onMouseDown={(e) => startCornerResize(e, -1)}
+                    title={mt('rich_editor_drag_resize', 'بکشید تا تغییر سایز یابد', 'Drag to resize')}
+                    sx={{
+                      position: 'absolute',
+                      left: -6,
+                      bottom: -6,
+                      width: 12,
+                      height: 12,
+                      borderRadius: '2px',
+                      bgcolor: 'primary.main',
+                      border: '2px solid #fff',
+                      cursor: 'nesw-resize',
+                      pointerEvents: 'auto',
+                    }}
+                  />
+                </Box>
+
+                <Paper
+                  elevation={6}
+                  sx={{
+                    position: 'sticky',
+                    bottom: 8,
+                    mx: 1.5,
+                    mb: 1,
+                    p: 1,
+                    zIndex: 6,
+                    border: '1px solid',
+                    borderColor: 'primary.main',
+                    bgcolor: 'background.paper',
+                    borderRadius: 1.5,
+                  }}
+                >
+                  <Stack spacing={1}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+                      <AspectRatioRoundedIcon fontSize="small" color="primary" />
+                      <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                        {mt('rich_editor_image_resize', 'تغییر اندازه و تراز تصویر', 'Resize & Align Image')}:
+                      </Typography>
+                      {IMAGE_WIDTH_PRESETS.map((preset) => (
+                        <Chip
+                          key={preset}
+                          size="small"
+                          clickable
+                          variant="outlined"
+                          color="primary"
+                          label={preset}
+                          onClick={() => applySelectedImgSize(preset, 'auto')}
+                        />
+                      ))}
+                      <Divider orientation="vertical" flexItem />
+                      <IconButton
+                        size="small"
+                        color={imgOverlayRect.align === 'right' ? 'primary' : 'default'}
+                        onClick={() => applySelectedImgAlign('right')}
+                        title={mt('rich_editor_align_right', 'چینش راست', 'Align Right')}
+                      >
+                        <FormatAlignRightRoundedIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        color={imgOverlayRect.align === 'center' ? 'primary' : 'default'}
+                        onClick={() => applySelectedImgAlign('center')}
+                        title={mt('rich_editor_align_center', 'چینش وسط', 'Align Center')}
+                      >
+                        <FormatAlignCenterRoundedIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        color={imgOverlayRect.align === 'left' ? 'primary' : 'default'}
+                        onClick={() => applySelectedImgAlign('left')}
+                        title={mt('rich_editor_align_left', 'چینش چپ', 'Align Left')}
+                      >
+                        <FormatAlignLeftRoundedIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        onClick={() => applySelectedImgSize('auto', 'auto')}
+                        title={mt('rich_editor_reset_size', 'اندازه اصلی', 'Original Size')}
+                      >
+                        <RestartAltRoundedIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => {
+                          if (selectedImgRef.current) {
+                            selectedImgRef.current.remove();
+                            syncSelectedImgOverlay(null);
+                            commitEditorHtml();
+                          }
+                        }}
+                        title={mt('common_delete', 'حذف', 'Delete')}
+                      >
+                        <DeleteOutlineRoundedIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton size="small" onClick={() => syncSelectedImgOverlay(null)} sx={{ ms: 'auto' }}>
+                        <CloseRoundedIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+
+                    <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                      <Slider
+                        size="small"
+                        min={48}
+                        max={900}
+                        value={Math.min(900, Math.max(48, imgOverlayRect.width))}
+                        onChange={(_, val) => {
+                          const w = Number(val);
+                          const ratio = (imgOverlayRect.naturalHeight || 1) / (imgOverlayRect.naturalWidth || 1);
+                          applySelectedImgSize(`${w}px`, keepAspectRatio ? 'auto' : `${Math.round(w * ratio)}px`);
+                        }}
+                        sx={{ width: 160 }}
+                      />
+                      <TextField
+                        size="small"
+                        type="number"
+                        label="W (px)"
+                        value={customImgW}
+                        onChange={(e) => setCustomImgW(e.target.value)}
+                        onBlur={() => {
+                          const w = Number(customImgW);
+                          if (w >= 24) {
+                            applySelectedImgSize(`${w}px`, keepAspectRatio ? 'auto' : `${Number(customImgH) || 'auto'}${Number(customImgH) ? 'px' : ''}`);
+                          }
+                        }}
+                        sx={{ width: 92 }}
+                      />
+                      <IconButton
+                        size="small"
+                        color={keepAspectRatio ? 'primary' : 'default'}
+                        onClick={() => setKeepAspectRatio((p) => !p)}
+                        title={mt('rich_editor_aspect_lock', 'حفظ تناسب ابعاد', 'Lock Aspect Ratio')}
+                      >
+                        {keepAspectRatio ? <LockRoundedIcon fontSize="small" /> : <LockOpenRoundedIcon fontSize="small" />}
+                      </IconButton>
+                      <TextField
+                        size="small"
+                        type="number"
+                        label="H (px)"
+                        disabled={keepAspectRatio}
+                        value={customImgH}
+                        onChange={(e) => setCustomImgH(e.target.value)}
+                        onBlur={() => {
+                          if (!keepAspectRatio && Number(customImgH) >= 24 && Number(customImgW) >= 24) {
+                            applySelectedImgSize(`${Number(customImgW)}px`, `${Number(customImgH)}px`);
+                          }
+                        }}
+                        sx={{ width: 92 }}
+                      />
+                      <TextField
+                        size="small"
+                        label="Alt"
+                        value={customImgAlt}
+                        onChange={(e) => setCustomImgAlt(e.target.value)}
+                        onBlur={() => {
+                          if (selectedImgRef.current) {
+                            selectedImgRef.current.setAttribute('alt', customImgAlt);
+                            commitEditorHtml();
+                          }
+                        }}
+                        sx={{ minWidth: 140, flexGrow: 1 }}
+                      />
+                    </Stack>
+                  </Stack>
+                </Paper>
+              </>
+            )}
+          </Box>
         )}
 
         {/* Footer Counter & Helper */}
@@ -1524,6 +2217,126 @@ export const SayyehBanRichEditor: React.FC<SayyehBanRichEditorProps> = ({
           <Button onClick={() => setGalleryOpen(false)}>
             {mt('common_close', 'بستن', 'Close')}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Emoji Picker Popover */}
+      <Popover
+        open={Boolean(emojiAnchor)}
+        anchorEl={emojiAnchor}
+        onClose={() => setEmojiAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      >
+        <Box sx={{ p: 1.5, maxWidth: 280 }}>
+          <Stack spacing={1}>
+            {EMOJI_GROUPS.map((grp) => (
+              <Box key={grp.labelEn}>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.5 }}>
+                  {normalizedLang === 'fa' ? grp.labelFa : grp.labelEn}
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                  {grp.items.map((em) => (
+                    <IconButton
+                      key={em}
+                      size="small"
+                      onClick={() => {
+                        insertHtmlAtCursor(em);
+                        setEmojiAnchor(null);
+                      }}
+                      sx={{ fontSize: 18, p: 0.4 }}
+                    >
+                      {em}
+                    </IconButton>
+                  ))}
+                </Box>
+              </Box>
+            ))}
+          </Stack>
+        </Box>
+      </Popover>
+
+      {/* Insert Image by URL Modal */}
+      <Dialog open={imageUrlDialogOpen} onClose={() => setImageUrlDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{mt('rich_editor_image_url', 'درج تصویر با نشانی اینترنتی', 'Insert Image by URL')}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <TextField
+              fullWidth
+              size="small"
+              label="URL"
+              value={imageUrlInput}
+              onChange={(e) => setImageUrlInput(e.target.value)}
+              slotProps={{ htmlInput: { dir: 'ltr' } }}
+            />
+            <TextField
+              fullWidth
+              size="small"
+              label={mt('rich_editor_image_alt', 'متن جایگزین (Alt)', 'Alt Text')}
+              value={imageAltInput}
+              onChange={(e) => setImageAltInput(e.target.value)}
+            />
+            <TextField
+              fullWidth
+              size="small"
+              label={mt('rich_editor_image_width', 'عرض تصویر (مثلاً 320px یا 50%)', 'Width (e.g. 320px or 50%)')}
+              value={imageWidthInput}
+              onChange={(e) => setImageWidthInput(e.target.value)}
+              slotProps={{ htmlInput: { dir: 'ltr' } }}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImageUrlDialogOpen(false)}>{mt('common_cancel', 'انصراف', 'Cancel')}</Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              const url = imageUrlInput.trim();
+              if (!url) return;
+              handleInsertImage(url, imageAltInput.trim(), imageWidthInput.trim());
+              setImageUrlDialogOpen(false);
+            }}
+          >
+            {mt('rich_editor_insert', 'درج', 'Insert')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Insert Media / Video Embed Modal */}
+      <Dialog open={mediaDialogOpen} onClose={() => setMediaDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{mt('rich_editor_insert_media', 'درج ویدئو / صوت (Media)', 'Insert Video / Media')}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            <TextField
+              fullWidth
+              size="small"
+              label="URL (MP4 / Audio / YouTube)"
+              value={mediaUrlInput}
+              onChange={(e) => setMediaUrlInput(e.target.value)}
+              slotProps={{ htmlInput: { dir: 'ltr' } }}
+            />
+            <Stack direction="row" spacing={1}>
+              <TextField
+                fullWidth
+                size="small"
+                label={mt('rich_editor_media_width', 'عرض', 'Width')}
+                value={mediaWidthInput}
+                onChange={(e) => setMediaWidthInput(e.target.value)}
+                slotProps={{ htmlInput: { dir: 'ltr' } }}
+              />
+              <TextField
+                fullWidth
+                size="small"
+                label={mt('rich_editor_media_height', 'ارتفاع', 'Height')}
+                value={mediaHeightInput}
+                onChange={(e) => setMediaHeightInput(e.target.value)}
+                slotProps={{ htmlInput: { dir: 'ltr' } }}
+              />
+            </Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMediaDialogOpen(false)}>{mt('common_cancel', 'انصراف', 'Cancel')}</Button>
+          <Button variant="contained" onClick={handleInsertMediaEmbed}>{mt('rich_editor_insert', 'درج', 'Insert')}</Button>
         </DialogActions>
       </Dialog>
     </Box>
