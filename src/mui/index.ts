@@ -196,3 +196,8 @@ export {
   type SayyehBanLastNameTooltipProps,
   type LastNameTooltipData,
 } from './SayyehBanLastNameTooltip';
+export {
+  SayyehBanImageSlideModal,
+  type SayyehBanImageSlideModalProps,
+  type SlideImageItem,
+} from './SayyehBanImageSlideModal';
