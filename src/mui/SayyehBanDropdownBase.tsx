@@ -29,6 +29,8 @@ export interface SayyehBanDropdownBaseProps<T> {
   renderTriggerValue?: (option: T | null) => React.ReactNode;
   renderValueIcon?: (option: T) => React.ReactNode;
   onRemoteSearch?: (query: string) => Promise<readonly T[]>;
+  remoteSearchMode?: 'whenEmpty' | 'always';
+  debounceMs?: number;
   label?: string;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -66,6 +68,8 @@ export function SayyehBanDropdownBase<T>({
   renderTriggerValue,
   renderValueIcon,
   onRemoteSearch,
+  remoteSearchMode = 'whenEmpty',
+  debounceMs = 300,
   label,
   placeholder,
   searchPlaceholder,
@@ -161,6 +165,8 @@ export function SayyehBanDropdownBase<T>({
         renderOptionContent={(opt) => renderOptionRow(opt, String(getOptionValue(opt)) === normalizedValue)}
         renderValueIcon={renderValueIcon}
         onRemoteSearch={onRemoteSearch}
+        remoteSearchMode={remoteSearchMode}
+        debounceMs={debounceMs}
         label={label}
         placeholder={placeholder}
         size={size}

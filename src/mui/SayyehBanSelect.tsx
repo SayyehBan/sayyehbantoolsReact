@@ -4,7 +4,9 @@ import {
   Box,
   CircularProgress,
   InputAdornment,
+  LinearProgress,
   MenuItem,
+  Paper,
   SxProps,
   TextField,
   Theme,
@@ -306,6 +308,14 @@ export function SayyehBanSelect<T = any>({
       loading={isLoadingNow}
       loadingText={mt('sb_select_searching', 'در حال جستجو در دیتابیس...', 'Searching database...')}
       noOptionsText={noOptionsText || mt('sb_select_no_options', 'موردی یافت نشد', 'No options found')}
+      slots={{
+        paper: (paperProps) => (
+          <Paper {...paperProps}>
+            {isLoadingNow && <LinearProgress sx={{ height: 3 }} />}
+            {paperProps.children}
+          </Paper>
+        ),
+      }}
       slotProps={{
         popper: {
           placement: 'bottom-start',
@@ -357,8 +367,30 @@ export function SayyehBanSelect<T = any>({
           return matchesQuery(w.item, q);
         });
 
-        // If local search found items, return them immediately.
-        // If empty and remote search returned items matching on server fields, show remote items too.
+        // Always include fresh remote hits alongside local matches when remoteSearchMode === 'always'
+        if (remoteSearchMode === 'always' && remoteOptions.length > 0) {
+          const seen = new Set<string>();
+          const combined: OptionWrapper[] = [];
+          for (const w of localFiltered) {
+            if (w.kind === 'empty') {
+              combined.push(w);
+              continue;
+            }
+            seen.add(w.key);
+            combined.push(w);
+          }
+          for (const r of remoteOptions) {
+            const rk = String(getOptionValue(r));
+            if (!seen.has(rk)) {
+              const found = opts.find((w) => w.kind === 'item' && w.key === rk);
+              if (found) {
+                seen.add(rk);
+                combined.push(found);
+              }
+            }
+          }
+          return combined;
+        }
         if (localFiltered.length > 0) return localFiltered;
         if (remoteOptions.length > 0) {
           const remoteKeys = new Set(remoteOptions.map((r) => String(getOptionValue(r))));
