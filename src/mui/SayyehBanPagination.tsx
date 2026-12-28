@@ -20,7 +20,7 @@ import {
   DEFAULT_PAGE_SIZE_OPTIONS,
   buildPaginationTokens,
 } from '../utilities/pager';
-import { useMuiTranslator } from './muiI18n';
+import { formatGroupedCount, useMuiTranslator } from './muiI18n';
 
 export interface SayyehBanPaginationProps {
   /** Total number of matching records across all pages. */
@@ -147,9 +147,9 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
       'نمایش {{start}} تا {{end}} از {{total}} {{label}}',
       'Showing {{start}}–{{end}} of {{total}} {{label}}',
       {
-        start: startItem,
-        end: endItem,
-        total: safeTotal,
+        start: formatGroupedCount(startItem),
+        end: formatGroupedCount(endItem),
+        total: formatGroupedCount(safeTotal),
         label: resolvedItemLabel,
       }
     );

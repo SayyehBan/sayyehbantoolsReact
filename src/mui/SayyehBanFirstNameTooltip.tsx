@@ -14,7 +14,7 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
 import { cleanString } from '../converters/stringExtensions';
 import { normalizeLanguageCode } from '../languages/validateLanguage';
-import { useMuiTranslator } from './muiI18n';
+import { formatGroupedCount, useMuiTranslator } from './muiI18n';
 
 export interface FirstNameOriginItem {
   nameOriginId: number;
@@ -153,7 +153,7 @@ export const SayyehBanFirstNameTooltip: React.FC<SayyehBanFirstNameTooltipProps>
                 size="small"
                 color="primary"
                 variant="outlined"
-                label={`${mt('name_tooltip_usage_count', 'تعداد استفاده', 'Usage Count')}: ${activeData.counts}`}
+                label={`${mt('name_tooltip_usage_count', 'تعداد استفاده', 'Usage Count')}: ${formatGroupedCount(activeData.counts)}`}
                 sx={{ height: 20, fontSize: '0.7rem', color: 'inherit', borderColor: 'currentColor' }}
               />
             )}

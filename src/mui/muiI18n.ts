@@ -5,6 +5,16 @@ import { BUILTIN_MUI_TRANSLATIONS } from './muiTranslations';
 
 export type MuiTranslateVars = Record<string, string | number | undefined>;
 
+/**
+ * Formats integer/decimal counts with 3-digit thousands separators (e.g. 2473492 -> 2,473,492).
+ */
+export function formatGroupedCount(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '0';
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return num.toLocaleString('en-US');
+}
+
 function interpolateVars(template: string, vars?: MuiTranslateVars): string {
   if (!vars) return template;
   return template.replace(/\{\{(\w+)\}\}/g, (_, k) =>
