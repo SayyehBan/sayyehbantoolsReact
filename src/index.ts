@@ -167,6 +167,12 @@ export {
   createVersionManager,
   type VersionManagerConfig,
 } from './utilities/versionManager';
+export {
+  buildExcelXml,
+  exportRowsToExcel,
+  type ExcelExportColumn,
+  type ExportRowsToExcelOptions,
+} from './utilities/excelExport';
 
 // Online Diagnostics, Error/Warning Tracking & Serilog-Compatible Client
 export {

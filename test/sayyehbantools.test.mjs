@@ -72,7 +72,12 @@ import {
   fetchCountryPhoneCodes,
   fetchLanguagesWithCountries,
   getTimeZoneUtcOffsetLabel,
+  buildExcelXml,
 } from '../dist/index.mjs';
+import {
+  sanitizeSmartInput,
+  getSmartUnformattedValue,
+} from '../dist/mui/index.mjs';
 
 describe('Languages & String Extensions', () => {
   it('supports 99 languages including fa (rtl) and en (ltr)', () => {
@@ -565,5 +570,39 @@ describe('Online Diagnostics & Origin Classification', () => {
     assert.ok(calls[1].includes('api/Countries/GetTimeZones'));
     assert.ok(calls[2].includes('api/Countries/GetPhoneCodes'));
     assert.ok(calls[3].includes('api/LanguagesCode/GetWithCountries'));
+  });
+});
+
+describe('CommonControls: SmartTextBox Sanitization & Displayed-Rows Excel Export', () => {
+  it('enforces Numeric, CharacterOnly, Money, Float, Percent, and Date on paste/input', () => {
+    assert.equal(sanitizeSmartInput('abc۱۲۳def45!', 'Numeric'), '12345');
+    assert.equal(sanitizeSmartInput('hello world', 'Numeric'), '');
+    assert.equal(sanitizeSmartInput('علی ۱۲۳ رضایی 45', 'CharacterOnly'), 'علی  رضایی ');
+    assert.equal(sanitizeSmartInput('1250000abc', 'Money'), '1,250,000');
+    assert.equal(getSmartUnformattedValue('1,250,000', 'Money'), '1250000');
+    assert.equal(sanitizeSmartInput('12.34.56abc', 'Float'), '12.3456');
+    assert.equal(sanitizeSmartInput('99.5abc', 'Percent', { max: 100 }), '99.5');
+    assert.equal(sanitizeSmartInput('14030101xyz', 'Date'), '1403/01/01');
+  });
+
+  it('builds valid SpreadsheetML Excel XML containing only visible columns and displayed rows', () => {
+    const xml = buildExcelXml({
+      rows: [
+        { id: 1, name: 'سیدعلیرضا', secret: 'hidden' },
+        { id: 2, name: 'یاسمن', secret: 'hidden' },
+      ],
+      columns: [
+        { key: 'id', header: 'شناسه' },
+        { key: 'name', header: 'نام' },
+        { key: 'secret', header: 'عملیات', exportable: false },
+      ],
+      sheetName: 'Citizens',
+      isRtl: true,
+    });
+    assert.ok(xml.includes('ss:RightToLeft="1"'));
+    assert.ok(xml.includes('سیدعلیرضا'));
+    assert.ok(xml.includes('یاسمن'));
+    assert.ok(!xml.includes('عملیات'));
+    assert.ok(!xml.includes('hidden'));
   });
 });

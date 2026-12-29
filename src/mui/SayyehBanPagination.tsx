@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
+  Button,
   ButtonBase,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
   SxProps,
   TextField,
   Theme,
+  Tooltip,
   Typography,
   alpha,
   useTheme,
@@ -16,11 +19,20 @@ import FirstPageRoundedIcon from '@mui/icons-material/FirstPageRounded';
 import LastPageRoundedIcon from '@mui/icons-material/LastPageRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import ShortcutRoundedIcon from '@mui/icons-material/ShortcutRounded';
+import FileDownloadRoundedIcon from '@mui/icons-material/FileDownloadRounded';
 import {
   DEFAULT_PAGE_SIZE_OPTIONS,
   buildPaginationTokens,
 } from '../utilities/pager';
+import { toEnglishDigits } from '../converters/stringExtensions';
+import { warningMessage } from '../utilities/messages';
+import {
+  ExcelExportColumn,
+  exportRowsToExcel,
+} from '../utilities/excelExport';
 import { formatGroupedCount, useMuiTranslator } from './muiI18n';
+import { SayyehBanSmartTextBox } from './SayyehBanSmartTextBox';
 
 export interface SayyehBanPaginationProps {
   /** Total number of matching records across all pages. */
@@ -57,13 +69,26 @@ export interface SayyehBanPaginationProps {
   hideSummary?: boolean;
   /** Hide the page-size dropdown. */
   hidePageSize?: boolean;
+  /** Hide the numeric Jump-to-Page control (shown by default when totalPages > 1). */
+  hideJumpToPage?: boolean;
+  /** Optional callback when user tries to jump outside [1, totalPages]. */
+  onJumpOutOfRange?: (targetPage: number, totalPages: number) => void;
+  /** Optional callback for exporting the currently displayed rows to Excel. */
+  onExportExcel?: () => void;
+  /** Optional declarative Excel export config (exports ONLY the passed displayed rows). */
+  excelExport?: {
+    rows: readonly any[];
+    columns: readonly ExcelExportColumn[];
+    fileName?: string;
+    sheetName?: string;
+  };
   /** Extra MUI sx styling applied to the outer Paper container. */
   sx?: SxProps<Theme>;
 }
 
 /**
  * Reusable theme-aware pill pagination bar matching SayyehBan's Workbench design.
- * Automatically adapts to MUI Theme (day/night, color preset, denseMode, RTL/LTR).
+ * Includes strict numeric-only Jump-to-Page input with range validation and optional displayed-rows Excel export.
  */
 export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
   totalCount,
@@ -83,6 +108,10 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
   disabled = false,
   hideSummary = false,
   hidePageSize = false,
+  hideJumpToPage = false,
+  onJumpOutOfRange,
+  onExportExcel,
+  excelExport,
   sx,
 }) => {
   const theme = useTheme();
@@ -103,6 +132,13 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
   const totalPages = Math.max(1, Math.ceil(safeTotal / safePageSize));
   const rawOneBased = zeroBased ? Number(page) + 1 : Number(page);
   const currentPage = Math.min(Math.max(1, rawOneBased || 1), totalPages);
+
+  const [jumpInput, setJumpInput] = useState<string>('');
+  const [jumpError, setJumpError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setJumpError(null);
+  }, [currentPage, totalPages]);
 
   const startItem = safeTotal === 0 ? 0 : (currentPage - 1) * safePageSize + 1;
   const endItem = Math.min(safeTotal, currentPage * safePageSize);
@@ -137,6 +173,71 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
     if (clamped === currentPage || disabled) return;
     onPageChange(zeroBased ? clamped - 1 : clamped);
   };
+
+  const handleJumpSubmit = () => {
+    if (disabled) return;
+    const cleaned = toEnglishDigits(jumpInput).replace(/\D/g, '');
+    if (!cleaned) {
+      const msg = mt(
+        'sb_pagination_jump_out_of_range',
+        'امکان پرش به صفحه {{target}} وجود ندارد؛ محدوده مجاز بین ۱ تا {{totalPages}} است.',
+        'Cannot jump to page {{target}}; valid range is 1 to {{totalPages}}.',
+        {
+          target: '0',
+          totalPages: formatGroupedCount(totalPages),
+        }
+      );
+      setJumpError(msg);
+      warningMessage(msg);
+      return;
+    }
+
+    const targetNum = Number(cleaned);
+    if (!Number.isFinite(targetNum) || targetNum < 1 || targetNum > totalPages) {
+      const msg = mt(
+        'sb_pagination_jump_out_of_range',
+        'امکان پرش به صفحه {{target}} وجود ندارد؛ محدوده مجاز بین ۱ تا {{totalPages}} است.',
+        'Cannot jump to page {{target}}; valid range is 1 to {{totalPages}}.',
+        {
+          target: formatGroupedCount(Number.isFinite(targetNum) ? targetNum : cleaned),
+          totalPages: formatGroupedCount(totalPages),
+        }
+      );
+      setJumpError(msg);
+      if (onJumpOutOfRange) {
+        onJumpOutOfRange(targetNum, totalPages);
+      } else {
+        warningMessage(msg);
+      }
+      return;
+    }
+
+    setJumpError(null);
+    setJumpInput('');
+    if (targetNum !== currentPage) {
+      emitPage(targetNum);
+    }
+  };
+
+  const handleExcelClick = () => {
+    if (onExportExcel) {
+      onExportExcel();
+      return;
+    }
+    if (excelExport) {
+      exportRowsToExcel({
+        rows: excelExport.rows,
+        columns: excelExport.columns,
+        fileName: excelExport.fileName || 'table-page-export',
+        sheetName: excelExport.sheetName || 'Sheet1',
+        isRtl,
+      });
+    }
+  };
+
+  const showExcelBtn =
+    Boolean(onExportExcel) ||
+    Boolean(excelExport && excelExport.rows && excelExport.rows.length > 0);
 
   const resolvedItemLabel =
     itemLabel ?? mt('sb_pagination_item_label', 'رکورد', 'items');
@@ -185,34 +286,35 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
       variant="outlined"
       sx={[
         {
-          px: { xs: 1.75, sm: 2.5 },
-          py: { xs: 1.5, sm: 1.15 },
-          borderRadius: { xs: 3.5, md: '999px' },
+          px: { xs: 1.5, sm: 2.25 },
+          py: { xs: 1.25, sm: 1.05 },
+          borderRadius: { xs: 3.5, lg: '999px' },
           bgcolor: surfaceBg,
           borderColor,
           boxShadow: isDark
             ? `0 8px 24px ${alpha('#020617', 0.4)}`
             : `0 4px 16px ${alpha('#0F172A', 0.06)}`,
           display: 'flex',
-          flexDirection: { xs: 'column', md: 'row' },
+          flexDirection: { xs: 'column', lg: 'row' },
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 1.5,
+          flexWrap: 'wrap',
+          gap: 1.25,
           transition: 'background-color 0.25s ease, border-color 0.25s ease',
         },
         ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
       ]}
     >
-      {/* Summary & Page Size Selector */}
-      {(!hideSummary || (!hidePageSize && onPageSizeChange)) && (
+      {/* Summary, Page Size & Optional Displayed-Rows Excel Export */}
+      {(!hideSummary || (!hidePageSize && onPageSizeChange) || showExcelBtn) && (
         <Stack
           direction="row"
-          spacing={1.5}
+          spacing={1.25}
           useFlexGap
           sx={{
             alignItems: 'center',
             flexWrap: 'wrap',
-            justifyContent: { xs: 'center', md: 'flex-start' },
+            justifyContent: { xs: 'center', lg: 'flex-start' },
           }}
         >
           {!hideSummary && (
@@ -240,7 +342,7 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
                 onPageSizeChange(next);
               }}
               sx={{
-                minWidth: 112,
+                minWidth: 108,
                 '& .MuiOutlinedInput-root': {
                   borderRadius: 2.5,
                   bgcolor: isDark
@@ -256,106 +358,230 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
               ))}
             </TextField>
           )}
+
+          {showExcelBtn && (
+            <Tooltip
+              title={mt(
+                'sb_grid_export_excel',
+                'خروجی اکسل (رکوردهای نمایش‌داده‌شده)',
+                'Export Excel (Displayed Rows)'
+              )}
+            >
+              <IconButton
+                size="small"
+                color="success"
+                disabled={disabled}
+                onClick={handleExcelClick}
+                sx={{
+                  border: 1,
+                  borderColor: alpha(theme.palette.success.main, 0.4),
+                  borderRadius: 2,
+                }}
+              >
+                <FileDownloadRoundedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
         </Stack>
       )}
 
-      {/* Page Buttons (First, Prev, max 5 Numbers + ..., Next, Last) */}
+      {/* Page Buttons + Strict Numeric Jump-to-Page */}
       <Stack
         direction="row"
-        spacing={0.5}
+        spacing={0.75}
+        useFlexGap
         sx={{
           alignItems: 'center',
           flexWrap: 'wrap',
           justifyContent: 'center',
         }}
       >
-        <ButtonBase
-          aria-label={mt('sb_pagination_first', 'صفحه اول', 'First page')}
-          disabled={disabled || currentPage <= 1}
-          onClick={() => emitPage(1)}
-          sx={navBtnSx}
+        <Stack
+          direction="row"
+          spacing={0.35}
+          sx={{
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+          }}
         >
-          <FirstIcon fontSize="small" />
-        </ButtonBase>
+          <ButtonBase
+            aria-label={mt('sb_pagination_first', 'صفحه اول', 'First page')}
+            disabled={disabled || currentPage <= 1}
+            onClick={() => emitPage(1)}
+            sx={navBtnSx}
+          >
+            <FirstIcon fontSize="small" />
+          </ButtonBase>
 
-        <ButtonBase
-          aria-label={mt('sb_pagination_prev', 'صفحه قبل', 'Previous page')}
-          disabled={disabled || currentPage <= 1}
-          onClick={() => emitPage(currentPage - 1)}
-          sx={navBtnSx}
-        >
-          <PrevIcon fontSize="small" />
-        </ButtonBase>
+          <ButtonBase
+            aria-label={mt('sb_pagination_prev', 'صفحه قبل', 'Previous page')}
+            disabled={disabled || currentPage <= 1}
+            onClick={() => emitPage(currentPage - 1)}
+            sx={navBtnSx}
+          >
+            <PrevIcon fontSize="small" />
+          </ButtonBase>
 
-        {tokens.map((token) => {
-          if (token === 'ellipsis-start' || token === 'ellipsis-end') {
+          {tokens.map((token) => {
+            if (token === 'ellipsis-start' || token === 'ellipsis-end') {
+              return (
+                <Box
+                  key={token}
+                  component="span"
+                  sx={{
+                    px: 0.6,
+                    color: mutedText,
+                    userSelect: 'none',
+                    fontSize: '0.875rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  ...
+                </Box>
+              );
+            }
+
+            const isActive = token === currentPage;
             return (
-              <Box
+              <ButtonBase
                 key={token}
-                component="span"
+                disabled={disabled}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => emitPage(token)}
                 sx={{
-                  px: 0.75,
-                  color: mutedText,
-                  userSelect: 'none',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
+                  minWidth: 34,
+                  height: 34,
+                  px: 1,
+                  borderRadius: '50%',
+                  fontSize: '0.85rem',
+                  fontWeight: isActive ? 700 : 500,
+                  bgcolor: isActive ? primary : 'transparent',
+                  color: isActive ? primaryContrast : primaryText,
+                  boxShadow: isActive
+                    ? `0 4px 12px ${alpha(primary, 0.42)}`
+                    : 'none',
+                  transition:
+                    'background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease',
+                  '&:hover': {
+                    bgcolor: isActive
+                      ? primary
+                      : alpha(primary, isDark ? 0.18 : 0.1),
+                  },
                 }}
               >
-                ...
-              </Box>
+                {token}
+              </ButtonBase>
             );
-          }
+          })}
 
-          const isActive = token === currentPage;
-          return (
-            <ButtonBase
-              key={token}
-              disabled={disabled}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => emitPage(token)}
+          <ButtonBase
+            aria-label={mt('sb_pagination_next', 'صفحه بعد', 'Next page')}
+            disabled={disabled || currentPage >= totalPages}
+            onClick={() => emitPage(currentPage + 1)}
+            sx={navBtnSx}
+          >
+            <NextIcon fontSize="small" />
+          </ButtonBase>
+
+          <ButtonBase
+            aria-label={mt('sb_pagination_last', 'صفحه آخر', 'Last page')}
+            disabled={disabled || currentPage >= totalPages}
+            onClick={() => emitPage(totalPages)}
+            sx={navBtnSx}
+          >
+            <LastIcon fontSize="small" />
+          </ButtonBase>
+        </Stack>
+
+        {!hideJumpToPage && totalPages > 1 && (
+          <Tooltip
+            open={Boolean(jumpError)}
+            title={jumpError || ''}
+            arrow
+            placement="top"
+          >
+            <Stack
+              direction="row"
+              spacing={0.5}
               sx={{
-                minWidth: 34,
-                height: 34,
+                alignItems: 'center',
                 px: 1,
-                borderRadius: '50%',
-                fontSize: '0.875rem',
-                fontWeight: isActive ? 700 : 500,
-                bgcolor: isActive ? primary : 'transparent',
-                color: isActive ? primaryContrast : primaryText,
-                boxShadow: isActive
-                  ? `0 4px 12px ${alpha(primary, 0.42)}`
-                  : 'none',
-                transition:
-                  'background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease',
-                '&:hover': {
-                  bgcolor: isActive
-                    ? primary
-                    : alpha(primary, isDark ? 0.18 : 0.1),
-                },
+                py: 0.35,
+                borderRadius: 999,
+                border: 1,
+                borderColor: jumpError ? 'error.main' : borderColor,
+                bgcolor: isDark
+                  ? alpha(theme.palette.common.white, 0.03)
+                  : alpha(theme.palette.common.black, 0.02),
               }}
             >
-              {token}
-            </ButtonBase>
-          );
-        })}
-
-        <ButtonBase
-          aria-label={mt('sb_pagination_next', 'صفحه بعد', 'Next page')}
-          disabled={disabled || currentPage >= totalPages}
-          onClick={() => emitPage(currentPage + 1)}
-          sx={navBtnSx}
-        >
-          <NextIcon fontSize="small" />
-        </ButtonBase>
-
-        <ButtonBase
-          aria-label={mt('sb_pagination_last', 'صفحه آخر', 'Last page')}
-          disabled={disabled || currentPage >= totalPages}
-          onClick={() => emitPage(totalPages)}
-          sx={navBtnSx}
-        >
-          <LastIcon fontSize="small" />
-        </ButtonBase>
+              <Typography
+                variant="caption"
+                sx={{ color: mutedText, whiteSpace: 'nowrap', fontWeight: 600 }}
+              >
+                {mt('sb_pagination_jump_label', 'پرش به صفحه', 'Go to')}
+              </Typography>
+              <SayyehBanSmartTextBox
+                inputType="Numeric"
+                languageCode={languageCode}
+                size="small"
+                disabled={disabled}
+                value={jumpInput}
+                maxLength={Math.max(2, String(totalPages).length + 1)}
+                placeholder={`1..${formatGroupedCount(totalPages)}`}
+                error={Boolean(jumpError)}
+                onSmartChange={(val) => {
+                  setJumpInput(val);
+                  if (jumpError) setJumpError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleJumpSubmit();
+                  }
+                }}
+                sx={{
+                  width: { xs: 78, sm: 92 },
+                  '& .MuiOutlinedInput-root': {
+                    height: 28,
+                    borderRadius: 999,
+                    fontSize: '0.8rem',
+                    px: 0.75,
+                  },
+                  '& .MuiOutlinedInput-input': {
+                    py: 0.25,
+                    px: 0.5,
+                    textAlign: 'center',
+                  },
+                }}
+              />
+              <Typography
+                variant="caption"
+                sx={{ color: mutedText, whiteSpace: 'nowrap' }}
+              >
+                / {formatGroupedCount(totalPages)}
+              </Typography>
+              <Button
+                size="small"
+                variant="contained"
+                disabled={disabled}
+                onClick={handleJumpSubmit}
+                endIcon={<ShortcutRoundedIcon sx={{ fontSize: 15 }} />}
+                sx={{
+                  minWidth: 0,
+                  height: 26,
+                  px: 1.15,
+                  borderRadius: 999,
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                }}
+              >
+                {mt('sb_pagination_jump_btn', 'برو', 'Go')}
+              </Button>
+            </Stack>
+          </Tooltip>
+        )}
       </Stack>
     </Paper>
   );
