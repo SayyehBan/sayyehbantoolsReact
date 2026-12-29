@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Autocomplete,
   Box,
@@ -52,6 +52,21 @@ export interface SayyehBanSelectProps<T = any> {
 }
 
 const EMPTY_SENTINEL = '__SB_EMPTY__';
+
+const SelectLoadingContext = createContext(false);
+
+const StableSelectPaper = (paperProps: any) => {
+  const isLoading = useContext(SelectLoadingContext);
+  const { children, sx, ...rest } = paperProps;
+  return (
+    <Paper {...rest} sx={{ overflow: 'hidden', ...sx }}>
+      <Box sx={{ height: 3, width: '100%', overflow: 'hidden' }}>
+        {isLoading && <LinearProgress sx={{ height: 3 }} />}
+      </Box>
+      {children}
+    </Paper>
+  );
+};
 
 function defaultGetValue<T>(opt: T): string | number {
   if (opt !== null && typeof opt === 'object') {
@@ -117,6 +132,8 @@ export function SayyehBanSelect<T = any>({
   const [open, setOpen] = useState(false);
   const discoveredRef = useRef<Map<string, T>>(new Map());
   const requestIdRef = useRef(0);
+  const onRemoteSearchRef = useRef(onRemoteSearch);
+  onRemoteSearchRef.current = onRemoteSearch;
 
   const resolvedEmptyLabel = emptyLabel || mt('sb_select_all', 'همه', 'All');
 
@@ -165,7 +182,8 @@ export function SayyehBanSelect<T = any>({
   );
 
   useEffect(() => {
-    if (!searchable || !onRemoteSearch || !open) return;
+    const remoteFn = onRemoteSearchRef.current;
+    if (!searchable || !remoteFn || !open) return;
     const trimmed = inputValue.trim();
     if (!trimmed) {
       setRemoteOptions([]);
@@ -189,7 +207,7 @@ export function SayyehBanSelect<T = any>({
     setRemoteLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await onRemoteSearch(trimmed);
+        const res = await onRemoteSearchRef.current?.(trimmed);
         if (requestIdRef.current === reqId) {
           setRemoteOptions(Array.isArray(res) ? res : []);
         }
@@ -209,7 +227,6 @@ export function SayyehBanSelect<T = any>({
     searchable,
     inputValue,
     open,
-    onRemoteSearch,
     remoteSearchMode,
     debounceMs,
     options,
@@ -296,10 +313,12 @@ export function SayyehBanSelect<T = any>({
   const isLoadingNow = Boolean(loading || remoteLoading);
 
   return (
+    <SelectLoadingContext.Provider value={isLoadingNow}>
     <Autocomplete<OptionWrapper, false, boolean, false>
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
+      clearOnBlur={false}
       fullWidth={fullWidth}
       size={size}
       disabled={disabled}
@@ -308,20 +327,12 @@ export function SayyehBanSelect<T = any>({
       loading={isLoadingNow}
       loadingText={mt('sb_select_searching', 'در حال جستجو در دیتابیس...', 'Searching database...')}
       noOptionsText={noOptionsText || mt('sb_select_no_options', 'موردی یافت نشد', 'No options found')}
-      slots={{
-        paper: (paperProps) => (
-          <Paper {...paperProps}>
-            {isLoadingNow && <LinearProgress sx={{ height: 3 }} />}
-            {paperProps.children}
-          </Paper>
-        ),
-      }}
+      slots={{ paper: StableSelectPaper }}
       slotProps={{
         popper: {
           placement: 'bottom-start',
           sx: {
             minWidth: menuMinWidth ?? 320,
-            width: 'max-content !important',
             maxWidth: 'min(92vw, 540px)',
           },
         },
@@ -343,8 +354,8 @@ export function SayyehBanSelect<T = any>({
       onInputChange={(_event, newInput, reason) => {
         if (reason === 'input' || reason === 'clear') {
           setInputValue(newInput);
-        } else if (reason === 'reset') {
-          setInputValue('');
+        } else if (reason === 'reset' && selectedOption) {
+          setInputValue(getOptionLabel(selectedOption));
         }
       }}
       getOptionLabel={(opt) => {
@@ -466,6 +477,7 @@ export function SayyehBanSelect<T = any>({
         );
       }}
     />
+    </SelectLoadingContext.Provider>
   );
 }
 
