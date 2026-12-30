@@ -261,10 +261,7 @@ export function SayyehBanDataGrid<T = any>({
                   borderRadius: 2,
                   overflow: 'hidden',
                   cursor: onRowClick ? 'pointer' : 'default',
-                  bgcolor:
-                    idx % 2 === 1
-                      ? alpha(theme.palette.primary.main, isDark ? 0.05 : 0.025)
-                      : 'background.paper',
+                  bgcolor: 'background.paper',
                 }}
               >
                 <CardContent sx={{ p: { xs: 1, sm: 1.25 }, '&:last-child': { pb: { xs: 1, sm: 1.25 } } }}>
@@ -375,10 +372,6 @@ export function SayyehBanDataGrid<T = any>({
                     onClick={onRowClick ? () => onRowClick(row, idx) : undefined}
                     sx={{
                       cursor: onRowClick ? 'pointer' : 'default',
-                      bgcolor:
-                        idx % 2 === 1
-                          ? alpha(theme.palette.action.hover, 0.35)
-                          : undefined,
                     }}
                   >
                     {showRowNumbers && (
