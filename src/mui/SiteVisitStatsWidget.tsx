@@ -50,10 +50,12 @@ export interface CurrentVisitorProfile {
 }
 
 export interface SiteVisitStatsWidgetProps extends IpServiceApiConfig {
-  /** Unique website / service key (e.g. "react-api-calendar"). */
+  /** Unique website / service key (e.g. "react-api-calendar"). Used internally when fetching stats from API_IP_Addresses. */
   siteName: string;
-  /** Allow switching between services registered in API_IP_Addresses (default: true). */
+  /** Show the site selector dropdown from API_IP_Addresses (default: false so public widget stays clean). */
   allowSiteSelector?: boolean;
+  /** Show the site key label/badge publicly (default: false). */
+  showSiteKey?: boolean;
   /** Optional logged-in user identifier; displays ONLY this user's own IP, Browser & User-Agent when logged in. */
   userId?: string | null;
   /** Optional logged-in user display name shown in the compact user badge. */
@@ -169,7 +171,8 @@ async function detectClientPublicIp(fetcher?: typeof fetch): Promise<string | nu
  */
 export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
   siteName,
-  allowSiteSelector = true,
+  allowSiteSelector = false,
+  showSiteKey = false,
   userId,
   userName,
   isAdmin = false,
@@ -216,11 +219,13 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const sitesPromise = requestIpApi<WebsiteSummaryItem[]>(
-        apiConfig,
-        '/SiteVisits/GetWebsites',
-        { query: { languageCode: lang } }
-      ).catch(() => []);
+      const sitesPromise = allowSiteSelector
+        ? requestIpApi<WebsiteSummaryItem[]>(
+            apiConfig,
+            '/SiteVisits/GetWebsites',
+            { query: { languageCode: lang } }
+          ).catch(() => [])
+        : Promise.resolve<WebsiteSummaryItem[]>([]);
 
       const summaryPromise = requestIpApi<SiteVisitsSummaryResponse>(
         apiConfig,
@@ -238,7 +243,7 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
       setWebsites(Array.isArray(sitesRes) ? sitesRes : []);
       setSummaryData(sumRes);
 
-      if (isLoggedIn && showUserPersonalStats) {
+      if (showUserPersonalStats) {
         const publicIp = await detectClientPublicIp(fetcher);
         try {
           const visitorRes = await requestIpApi<CurrentVisitorProfile>(
@@ -270,7 +275,7 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [apiBaseUrl, token, lang, selectedSite, cleanUserId, isLoggedIn, showUserPersonalStats]);
+  }, [apiBaseUrl, token, lang, selectedSite, cleanUserId, allowSiteSelector, showUserPersonalStats]);
 
   useEffect(() => {
     loadAll();
@@ -320,15 +325,19 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
   ];
 
   const myIdentityRows: StatRowItem[] =
-    showUserPersonalStats && isLoggedIn
+    showUserPersonalStats
       ? [
-          {
-            key: 'my_username',
-            label: mt('sb_visits_my_username', 'کاربر واردشده', 'Signed-in User'),
-            value: (userName || cleanUserId) || '—',
-            isText: true,
-            highlightColor: theme.palette.primary.main,
-          },
+          ...(isLoggedIn
+            ? [
+                {
+                  key: 'my_username',
+                  label: mt('sb_visits_my_username', 'نام کاربر', 'Username'),
+                  value: (userName || cleanUserId) || '—',
+                  isText: true,
+                  highlightColor: theme.palette.primary.main,
+                },
+              ]
+            : []),
           {
             key: 'my_ip',
             label: mt('sb_visits_my_ip', 'آدرس IP شما', 'Your IP Address'),
@@ -501,7 +510,7 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
   const hasContentStats = Boolean(contentStats?.items && contentStats.items.length > 0);
   const displayUser = (userName || cleanUserId || '').trim();
   const columnCount =
-    (hasContentStats ? 1 : 0) + (isLoggedIn && showUserPersonalStats ? 1 : 0) + 2;
+    (hasContentStats ? 1 : 0) + (showUserPersonalStats ? 1 : 0) + 2;
 
   return (
     <Paper
@@ -557,13 +566,15 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
             >
               {title || mt('sb_visits_widget_title', 'آمار سایت', 'Site Statistics')}
             </Typography>
-            <Typography
-              variant="caption"
-              noWrap
-              sx={{ opacity: 0.9, display: 'block', fontSize: '0.72rem' }}
-            >
-              {`${mt('sb_visits_site_key', 'کلید سایت', 'Site Key')}: ${s?.softwareName || s?.softwareCode || selectedSite}`}
-            </Typography>
+            {showSiteKey && (
+              <Typography
+                variant="caption"
+                noWrap
+                sx={{ opacity: 0.9, display: 'block', fontSize: '0.72rem' }}
+              >
+                {`${mt('sb_visits_site_key', 'کلید سایت', 'Site Key')}: ${s?.softwareName || s?.softwareCode || selectedSite}`}
+              </Typography>
+            )}
           </Box>
         </Stack>
 
@@ -625,8 +636,8 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
         </Stack>
       </Stack>
 
-      {/* Site Key & Services Selector from API_IP_Addresses */}
-      {allowSiteSelector && (
+      {/* Site Key & Services Selector from API_IP_Addresses (hidden by default for public view) */}
+      {(allowSiteSelector || showSiteKey) && (
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={1}
@@ -641,50 +652,54 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
               : alpha(theme.palette.primary.main, 0.025),
           }}
         >
-          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Chip
-              size="small"
-              color="primary"
-              variant="outlined"
-              icon={<LanguageRoundedIcon />}
-              label={`${mt('sb_visits_site_key', 'کلید سایت', 'Site Key')}: ${s?.softwareCode || selectedSite}`}
-            />
-          </Stack>
+          {showSiteKey && (
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Chip
+                size="small"
+                color="primary"
+                variant="outlined"
+                icon={<LanguageRoundedIcon />}
+                label={`${mt('sb_visits_site_key', 'کلید سایت', 'Site Key')}: ${s?.softwareCode || selectedSite}`}
+              />
+            </Stack>
+          )}
 
-          <SayyehBanSelect<WebsiteSummaryItem>
-            label={mt('sb_visits_site_selector', 'نام سایت (کلید آمار)', 'Website Key')}
-            value={selectedSite === 'ALL' ? '' : selectedSite}
-            languageCode={lang}
-            allowEmpty
-            emptyLabel={mt('sb_visits_all_sites', 'همه سایت‌ها', 'All Websites')}
-            options={
-              selectedSite !== 'ALL' && !websites.some((w) => w.softwareCode === selectedSite)
-                ? [
-                    ...websites,
-                    {
-                      softwareID: 0,
-                      softwareCode: selectedSite,
-                      softwareName: selectedSite,
-                      totalVisits: 0,
-                      uniqueIPs: 0,
-                    },
-                  ]
-                : websites
-            }
-            getOptionValue={(w) => w.softwareCode}
-            getOptionLabel={(w) => `${w.softwareName || w.softwareCode} (${w.totalVisits})`}
-            getOptionSearchText={(w) => `${w.softwareCode} ${w.softwareName || ''}`}
-            onRemoteSearch={async (q) => {
-              const res = await requestIpApi<WebsiteSummaryItem[]>(
-                apiConfig,
-                '/SiteVisits/GetWebsites',
-                { query: { languageCode: lang, searchText: q || undefined } }
-              );
-              return Array.isArray(res) ? res : [];
-            }}
-            onChange={(val) => setSelectedSite(val ? String(val) : 'ALL')}
-            sx={{ minWidth: { xs: '100%', sm: 230 } }}
-          />
+          {allowSiteSelector && (
+            <SayyehBanSelect<WebsiteSummaryItem>
+              label={mt('sb_visits_site_selector', 'نام سایت (کلید آمار)', 'Website Key')}
+              value={selectedSite === 'ALL' ? '' : selectedSite}
+              languageCode={lang}
+              allowEmpty
+              emptyLabel={mt('sb_visits_all_sites', 'همه سایت‌ها', 'All Websites')}
+              options={
+                selectedSite !== 'ALL' && !websites.some((w) => w.softwareCode === selectedSite)
+                  ? [
+                      ...websites,
+                      {
+                        softwareID: 0,
+                        softwareCode: selectedSite,
+                        softwareName: selectedSite,
+                        totalVisits: 0,
+                        uniqueIPs: 0,
+                      },
+                    ]
+                  : websites
+              }
+              getOptionValue={(w) => w.softwareCode}
+              getOptionLabel={(w) => `${w.softwareName || w.softwareCode} (${w.totalVisits})`}
+              getOptionSearchText={(w) => `${w.softwareCode} ${w.softwareName || ''}`}
+              onRemoteSearch={async (q) => {
+                const res = await requestIpApi<WebsiteSummaryItem[]>(
+                  apiConfig,
+                  '/SiteVisits/GetWebsites',
+                  { query: { languageCode: lang, searchText: q || undefined } }
+                );
+                return Array.isArray(res) ? res : [];
+              }}
+              onChange={(val) => setSelectedSite(val ? String(val) : 'ALL')}
+              sx={{ minWidth: { xs: '100%', sm: 230 } }}
+            />
+          )}
         </Stack>
       )}
 
@@ -734,24 +749,12 @@ export const SiteVisitStatsWidget: React.FC<SiteVisitStatsWidgetProps> = ({
         {renderSection(
           mt('sb_visits_user_stats', 'آمار کاربران', 'User Statistics'),
           <GroupsRoundedIcon fontSize="small" />,
-          userRows,
-          showUserPersonalStats && !isLoggedIn ? (
-            <Box sx={{ px: 1.75, py: 0.85 }}>
-              <Typography variant="caption" color="text.secondary">
-                {mt(
-                  'sb_visits_login_for_ip',
-                  'برای مشاهده IP و مرورگر شخصی خود، وارد حساب کاربری شوید.',
-                  'Sign in to view your personal IP and User-Agent.'
-                )}
-              </Typography>
-            </Box>
-          ) : undefined
+          userRows
         )}
 
         {showUserPersonalStats &&
-          isLoggedIn &&
           renderSection(
-            mt('sb_visits_my_info_section', 'مشخصات کاربر واردشده (فقط خود شما)', 'Your Session Info'),
+            mt('sb_visits_my_info_section', 'مشخصات شما (فقط خود شما)', 'Your Session Info'),
             <DevicesRoundedIcon fontSize="small" />,
             myIdentityRows
           )}
