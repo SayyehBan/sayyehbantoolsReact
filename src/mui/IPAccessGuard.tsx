@@ -12,6 +12,8 @@ export interface IPAccessGuardProps extends IpServiceApiConfig {
   ip?: string;
   /** Website / service code used for automatic entry visit logging (e.g. "react-api-language"). */
   siteName?: string;
+  /** Optional logged-in user identifier sent with visit tracking. */
+  userId?: string | null;
   /** Automatically logs visitor arrival to /SiteVisits/Track once per session. Defaults to true when siteName is set. */
   autoTrackVisit?: boolean;
   /** Language code ('fa' | 'en'). */
@@ -69,6 +71,7 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
   children,
   ip,
   siteName,
+  userId,
   autoTrackVisit = true,
   apiBaseUrl = '/ip/api/v1',
   token,
@@ -146,6 +149,7 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
             headers: trackHeaders,
             body: JSON.stringify({
               softwareCode: siteName,
+              userID: userId || undefined,
               publicIP: resolvedIp || undefined,
               countryCode: geo?.countryCode || undefined,
               country: geo?.country || undefined,
@@ -157,6 +161,7 @@ export const IPAccessGuard: React.FC<IPAccessGuardProps> = ({
                   ? Intl.DateTimeFormat().resolvedOptions().timeZone
                   : undefined,
               userAgentString: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+              referrer: typeof document !== 'undefined' ? document.referrer || undefined : undefined,
             }),
           }).catch(() => {
             window.sessionStorage?.removeItem(trackKey);

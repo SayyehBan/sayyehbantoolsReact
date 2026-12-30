@@ -251,7 +251,7 @@ export function SayyehBanDataGrid<T = any>({
             </Typography>
           </Box>
         ) : isSmallScreen && mobileMode === 'cards' ? (
-          <Stack spacing={1.25} sx={{ p: 1.25 }}>
+            <Stack spacing={1.25} sx={{ p: { xs: 1, sm: 1.25 } }}>
             {rows.map((row, idx) => (
               <Card
                 key={getRowKey(row, idx)}
@@ -259,6 +259,7 @@ export function SayyehBanDataGrid<T = any>({
                 onClick={onRowClick ? () => onRowClick(row, idx) : undefined}
                 sx={{
                   borderRadius: 2,
+                  overflow: 'hidden',
                   cursor: onRowClick ? 'pointer' : 'default',
                   bgcolor:
                     idx % 2 === 1
@@ -266,7 +267,7 @@ export function SayyehBanDataGrid<T = any>({
                       : 'background.paper',
                 }}
               >
-                <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.25 } }}>
+                <CardContent sx={{ p: { xs: 1, sm: 1.25 }, '&:last-child': { pb: { xs: 1, sm: 1.25 } } }}>
                   <Stack spacing={0.75} divider={<Divider flexItem />}>
                     {showRowNumbers && (
                       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -288,23 +289,38 @@ export function SayyehBanDataGrid<T = any>({
                           <Stack
                             key={col.key}
                             direction="row"
-                            spacing={1}
+                            spacing={0.75}
+                            useFlexGap
                             sx={{
                               justifyContent: 'space-between',
                               alignItems: 'center',
-                              gap: 1,
+                              flexWrap: 'wrap',
+                              gap: 0.75,
+                              minWidth: 0,
                             }}
                           >
                             <Typography
                               variant="caption"
                               color="text.secondary"
-                              sx={{ fontWeight: 700, flexShrink: 0 }}
+                              sx={{ fontWeight: 700, minWidth: 0, maxWidth: '100%' }}
                             >
                               {col.header}
                             </Typography>
-                            <Box sx={{ textAlign: 'end', minWidth: 0, overflowWrap: 'anywhere' }}>
+                            <Box
+                              sx={{
+                                textAlign: 'end',
+                                minWidth: 0,
+                                maxWidth: '100%',
+                                overflowWrap: 'anywhere',
+                                '& .MuiChip-root': { maxWidth: '100%' },
+                                '& .MuiChip-label': {
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                },
+                              }}
+                            >
                               {typeof cellVal === 'string' || typeof cellVal === 'number' ? (
-                                <Typography variant="body2" sx={{ fontSize: '0.82rem' }}>
+                                <Typography variant="body2" sx={{ fontSize: '0.82rem', overflowWrap: 'anywhere' }}>
                                   {cellVal}
                                 </Typography>
                               ) : (

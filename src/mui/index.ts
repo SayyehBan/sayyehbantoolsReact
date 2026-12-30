@@ -104,6 +104,12 @@ export {
   type PagedSiteVisitorsResult,
   type SiteVisitorDetailResponse,
 } from './SiteVisitAnalytics';
+export {
+  SiteVisitStatsWidget,
+  type SiteVisitStatsWidgetProps,
+  type SiteVisitContentStatItem,
+  type SiteVisitContentStatsSection,
+} from './SiteVisitStatsWidget';
 
 export {
   CountryIpSanctionsManager,

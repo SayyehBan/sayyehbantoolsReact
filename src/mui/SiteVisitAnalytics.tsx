@@ -16,12 +16,6 @@ import {
   InputAdornment,
   LinearProgress,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Tooltip,
   Typography,
@@ -42,8 +36,9 @@ import AddTaskRoundedIcon from '@mui/icons-material/AddTaskRounded';
 import { DEFAULT_PAGE_SIZE_OPTIONS } from '../utilities/pager';
 import { formatDateTime } from '../dateTime/localeDateTime';
 import { MONO_FONT } from './theme';
-import { SayyehBanPagination } from './SayyehBanPagination';
+import { SayyehBanDataColumn, SayyehBanDataGrid } from './SayyehBanDataGrid';
 import { SayyehBanSelect } from './SayyehBanSelect';
+import { SiteVisitStatsWidget } from './SiteVisitStatsWidget';
 import {
   IpServiceApiConfig,
   renderCountryFlagBadge,
@@ -74,6 +69,17 @@ export interface SiteVisitsSummaryResponse {
     uniqueBrowsers: number;
     blockedIPsCount: number;
     lastVisitAt?: string | null;
+    onlineUsers?: number;
+    uniqueUsers?: number;
+    todayUniqueIPs?: number;
+    yesterdayVisits?: number;
+    yesterdayUniqueIPs?: number;
+    todayGoogleVisits?: number;
+    yesterdayGoogleVisits?: number;
+    userTotalVisits?: number;
+    userDailyVisits?: number;
+    userWeeklyVisits?: number;
+    userLastVisitAt?: string | null;
   };
   browsers: Array<{
     browser: string;
@@ -184,6 +190,18 @@ export interface SiteVisitorDetailResponse {
 export interface SiteVisitAnalyticsProps extends IpServiceApiConfig {
   /** Website key (e.g. "react-api-gateway", "CivilRegistry", or "ALL"). */
   siteName?: string;
+  /** Optional logged-in user ID sent when querying/tracking visits. */
+  userId?: string | null;
+  /** Optional logged-in user display name shown in public summary widget. */
+  userName?: string | null;
+  /**
+   * Role gate: full IP / browser / visitor analytics (Image 3) is Admin-only.
+   * When false, renders the public-safe simple SiteVisitStatsWidget (Image 2) instead.
+   * Defaults to true when omitted so existing admin pages keep working.
+   */
+  isAdmin?: boolean;
+  /** Layout placement used when rendering the public summary widget for non-admins. */
+  placement?: 'sidebar' | 'footer';
   /** Show website selector dropdown to switch between registered sites. Defaults to true. */
   allowSiteSelector?: boolean;
   /** Automatically record a visit ping for `siteName` when mounted. */
@@ -205,10 +223,15 @@ export interface SiteVisitAnalyticsProps extends IpServiceApiConfig {
 /**
  * Reusable Website Visit Statistics widget powered by API_IP_Addresses SiteVisits endpoints.
  * Displays Daily, Weekly, Monthly & Yearly stats keyed by website name (`siteName`),
- * paged visitor IP / location / browser rows, and per-visitor IP + User-Agent breakdown.
+ * paged visitor IP / location / browser rows, and per-visitor IP + User-Agent breakdown (Admin-only).
+ * Non-admin visitors automatically receive the simplified public SiteVisitStatsWidget.
  */
 export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
   siteName,
+  userId,
+  userName,
+  isAdmin = true,
+  placement = 'sidebar',
   allowSiteSelector = true,
   autoTrackVisit = true,
   showManualTrackButton = false,
@@ -272,6 +295,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
   }, [searchInput]);
 
   const loadAll = useCallback(async () => {
+    if (!isAdmin) return;
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -280,7 +304,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
           query: { languageCode: lang },
         }),
         requestIpApi<SiteVisitsSummaryResponse>(apiConfig, '/SiteVisits/GetSummary', {
-          query: { softwareCode: selectedSite, languageCode: lang },
+          query: { softwareCode: selectedSite, languageCode: lang, userId: userId || undefined },
         }),
         requestIpApi<PagedSiteVisitorsResult>(apiConfig, '/SiteVisits/GetVisitorsPaged', {
           query: {
@@ -305,17 +329,19 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [apiBaseUrl, token, lang, selectedSite, page, pageSize, debouncedSearch, countryFilter, browserFilter]);
+  }, [isAdmin, apiBaseUrl, token, lang, selectedSite, userId, page, pageSize, debouncedSearch, countryFilter, browserFilter]);
 
   useEffect(() => {
-    if (!autoTrackVisit || !siteName || siteName.toUpperCase() === 'ALL') return;
+    if (!isAdmin || !autoTrackVisit || !siteName || siteName.toUpperCase() === 'ALL') return;
     let cancelled = false;
     requestIpApi(apiConfig, '/SiteVisits/Track', {
       method: 'POST',
       body: {
         softwareCode: siteName,
+        userID: userId || undefined,
         clientPlatform: 'Web',
         clientLanguage: typeof navigator !== 'undefined' ? navigator.language : lang,
+        referrer: typeof document !== 'undefined' ? document.referrer || undefined : undefined,
       },
     })
       .then(() => {
@@ -327,7 +353,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [autoTrackVisit, siteName]);
+  }, [isAdmin, autoTrackVisit, siteName, userId]);
 
   useEffect(() => {
     loadAll();
@@ -341,8 +367,10 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
         method: 'POST',
         body: {
           softwareCode: targetCode,
+          userID: userId || undefined,
           clientPlatform: 'Web',
           clientLanguage: typeof navigator !== 'undefined' ? navigator.language : lang,
+          referrer: typeof document !== 'undefined' ? document.referrer || undefined : undefined,
         },
       });
       await loadAll();
@@ -380,7 +408,147 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
     }
   };
 
+  if (!isAdmin) {
+    return (
+      <SiteVisitStatsWidget
+        siteName={siteName || 'ALL'}
+        userId={userId}
+        userName={userName}
+        isAdmin={false}
+        placement={placement}
+        apiBaseUrl={apiBaseUrl}
+        token={token}
+        headers={headers}
+        fetcher={fetcher}
+        languageCode={languageCode}
+        title={title}
+        onError={onError}
+      />
+    );
+  }
+
   const s = summaryData?.summary;
+  const visitorColumns: SayyehBanDataColumn<SiteVisitorItem>[] = [
+    {
+      key: 'public_IP',
+      header: mt('sb_visits_col_ip', 'آدرس IP', 'IP Address'),
+      getExportValue: (row) => row.public_IP,
+      render: (row) => (
+        <Box>
+          <Typography sx={{ fontFamily: MONO_FONT, fontWeight: 700, fontSize: '0.82rem' }}>
+            {row.public_IP}
+          </Typography>
+          {row.local_IP && (
+            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: MONO_FONT }}>
+              Local: {row.local_IP}
+            </Typography>
+          )}
+        </Box>
+      ),
+    },
+    {
+      key: 'country',
+      header: mt('sb_visits_col_location', 'موقعیت جغرافیایی', 'Location'),
+      getExportValue: (row) =>
+        `${(isFa ? row.countryFaName : row.country) || row.country || ''}${row.city ? ` - ${row.city}` : ''}`,
+      render: (row) => (
+        <Stack direction="row" spacing={0.8} sx={{ alignItems: 'center' }}>
+          {renderCountryFlagBadge(row.countryCode, row.country)}
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              {(isFa ? row.countryFaName : row.country) || row.country || '—'}
+              {row.city ? ` · ${row.city}` : ''}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {row.isp || row.region || '—'}
+            </Typography>
+          </Box>
+        </Stack>
+      ),
+    },
+    {
+      key: 'browser',
+      header: mt('sb_visits_col_browser', 'مرورگر / سیستم‌عامل / دستگاه', 'Browser & OS'),
+      getExportValue: (row) =>
+        `${row.browser}${row.browserVersion ? ` ${row.browserVersion}` : ''} (${[row.os, row.deviceType, row.clientPlatform].filter(Boolean).join(' / ')})`,
+      render: (row) => (
+        <Box>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {row.browser}
+            {row.browserVersion ? ` ${row.browserVersion}` : ''}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {[row.os, row.deviceType, row.clientPlatform].filter(Boolean).join(' · ')}
+          </Typography>
+        </Box>
+      ),
+    },
+    {
+      key: 'visitCount',
+      header: mt('sb_visits_col_total', 'تعداد بازدید (کل)', 'Total Visits'),
+      align: 'center',
+      getExportValue: (row) => row.visitCount,
+      render: (row) => (
+        <Chip size="small" color="primary" label={row.visitCount} sx={{ fontWeight: 700 }} />
+      ),
+    },
+    {
+      key: 'dwmy',
+      header: mt('sb_visits_col_dwmy', 'روز / هفته / ماه / سال', 'D / W / M / Y'),
+      align: 'center',
+      getExportValue: (row) =>
+        `${row.dailyVisits} / ${row.weeklyVisits} / ${row.monthlyVisits} / ${row.yearlyVisits}`,
+      render: (row) => (
+        <Typography variant="caption" sx={{ fontFamily: MONO_FONT }}>
+          {`${row.dailyVisits} / ${row.weeklyVisits} / ${row.monthlyVisits} / ${row.yearlyVisits}`}
+        </Typography>
+      ),
+    },
+    {
+      key: 'lastVisitAt',
+      header: mt('sb_visits_col_last_visit', 'آخرین بازدید', 'Last Visit'),
+      getExportValue: (row) => (row.lastVisitAt ? formatDateTime(row.lastVisitAt, lang) : ''),
+      render: (row) => (
+        <Typography variant="caption" color="text.secondary">
+          {row.lastVisitAt ? formatDateTime(row.lastVisitAt, lang) : '—'}
+        </Typography>
+      ),
+    },
+    {
+      key: 'riskLevel',
+      header: mt('sb_visits_col_status', 'وضعیت', 'Status'),
+      getExportValue: (row) =>
+        !row.isActive || !row.isVisible
+          ? mt('sb_visits_blocked', 'مسدود', 'Blocked')
+          : row.riskLevel || 'Clean',
+      render: (row) => (
+        <Chip
+          size="small"
+          color={!row.isActive || !row.isVisible ? 'error' : row.riskScore >= 60 ? 'warning' : 'success'}
+          label={
+            !row.isActive || !row.isVisible
+              ? mt('sb_visits_blocked', 'مسدود', 'Blocked')
+              : row.riskLevel || 'Clean'
+          }
+        />
+      ),
+    },
+    {
+      key: 'actions',
+      header: mt('sb_visits_col_details', 'جزئیات شخص', 'Details'),
+      align: 'center',
+      exportable: false,
+      render: (row) => (
+        <Box onClick={(e) => e.stopPropagation()}>
+          <Tooltip title={mt('sb_visits_inspect_tooltip', 'مشاهده جزئیات بازدید برحسب IP و User-Agent', 'Inspect visitor')}>
+            <IconButton size="small" color="primary" onClick={() => openVisitorDetail(row)}>
+              <VisibilityRoundedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      ),
+    },
+  ];
   const kpiCards = [
     {
       label: mt('sb_visits_daily', 'بازدید امروز (روزانه)', 'Daily Visits'),
@@ -660,124 +828,35 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
             </Grid>
           </Grid>
 
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>{mt('sb_visits_col_ip', 'آدرس IP', 'IP Address')}</TableCell>
-                  <TableCell>{mt('sb_visits_col_location', 'موقعیت جغرافیایی', 'Location')}</TableCell>
-                  <TableCell>{mt('sb_visits_col_browser', 'مرورگر / سیستم‌عامل / دستگاه', 'Browser & OS')}</TableCell>
-                  <TableCell align="center">{mt('sb_visits_col_total', 'تعداد بازدید (کل)', 'Total Visits')}</TableCell>
-                  <TableCell align="center">{mt('sb_visits_col_dwmy', 'روز / هفته / ماه / سال', 'D / W / M / Y')}</TableCell>
-                  <TableCell>{mt('sb_visits_col_last_visit', 'آخرین بازدید', 'Last Visit')}</TableCell>
-                  <TableCell>{mt('sb_visits_col_status', 'وضعیت', 'Status')}</TableCell>
-                  <TableCell align="center">{mt('sb_visits_col_details', 'جزئیات شخص', 'Details')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {visitorsPage.items.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        {mt('sb_visits_empty', 'هنوز بازدیدی برای این سایت ثبت نشده است.', 'No visits recorded for this website yet.')}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  visitorsPage.items.map((row) => (
-                    <TableRow
-                      key={`${row.public_IP}-${row.userAgentID}`}
-                      hover
-                      sx={{ cursor: 'pointer' }}
-                      onClick={() => openVisitorDetail(row)}
-                    >
-                      <TableCell>
-                        <Typography sx={{ fontFamily: MONO_FONT, fontWeight: 700, fontSize: '0.82rem' }}>
-                          {row.public_IP}
-                        </Typography>
-                        {row.local_IP && (
-                          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: MONO_FONT }}>
-                            Local: {row.local_IP}
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Stack direction="row" spacing={0.8} sx={{ alignItems: 'center' }}>
-                          {renderCountryFlagBadge(row.countryCode, row.country)}
-                          <Box>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                              {(isFa ? row.countryFaName : row.country) || row.country || '—'}
-                              {row.city ? ` · ${row.city}` : ''}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {row.isp || row.region || '—'}
-                            </Typography>
-                          </Box>
-                        </Stack>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {row.browser}
-                          {row.browserVersion ? ` ${row.browserVersion}` : ''}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {[row.os, row.deviceType, row.clientPlatform].filter(Boolean).join(' · ')}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="center">
-                        <Chip size="small" color="primary" label={row.visitCount} sx={{ fontWeight: 700 }} />
-                      </TableCell>
-                      <TableCell align="center">
-                        <Typography variant="caption" sx={{ fontFamily: MONO_FONT }}>
-                          {`${row.dailyVisits} / ${row.weeklyVisits} / ${row.monthlyVisits} / ${row.yearlyVisits}`}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="caption" color="text.secondary">
-                          {row.lastVisitAt ? formatDateTime(row.lastVisitAt, lang) : '—'}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Chip
-                          size="small"
-                          color={!row.isActive || !row.isVisible ? 'error' : row.riskScore >= 60 ? 'warning' : 'success'}
-                          label={
-                            !row.isActive || !row.isVisible
-                              ? mt('sb_visits_blocked', 'مسدود', 'Blocked')
-                              : row.riskLevel || 'Clean'
-                          }
-                        />
-                      </TableCell>
-                      <TableCell align="center" onClick={(e) => e.stopPropagation()}>
-                        <Tooltip title={mt('sb_visits_inspect_tooltip', 'مشاهده جزئیات بازدید برحسب IP و User-Agent', 'Inspect visitor')}>
-                          <IconButton size="small" color="primary" onClick={() => openVisitorDetail(row)}>
-                            <VisibilityRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-
-          <Box sx={{ mt: 2 }}>
-            <SayyehBanPagination
-              totalCount={visitorsPage.totalCount}
-              page={page}
-              pageSize={pageSize}
-              pageSizeOptions={pageSizeOptions}
-              onPageChange={(nextPage) => setPage(nextPage)}
-              onPageSizeChange={(nextSize) => {
+          <SayyehBanDataGrid<SiteVisitorItem>
+            rows={visitorsPage.items}
+            columns={visitorColumns}
+            getRowKey={(row) => `${row.public_IP}-${row.userAgentID}`}
+            loading={loading}
+            emptyText={mt('sb_visits_empty', 'هنوز بازدیدی برای این سایت ثبت نشده است.', 'No visits recorded for this website yet.')}
+            showRowNumbers
+            rowNumberOffset={(page - 1) * pageSize}
+            enableExcelExport
+            excelFileName={`site-visitors-${selectedSite}`}
+            excelSheetName="Visitors"
+            mobileMode="cards"
+            mobileBreakpoint="md"
+            onRowClick={(row) => openVisitorDetail(row)}
+            languageCode={lang}
+            pagination={{
+              totalCount: visitorsPage.totalCount,
+              page,
+              pageSize,
+              pageSizeOptions,
+              onPageChange: (nextPage) => setPage(nextPage),
+              onPageSizeChange: (nextSize) => {
                 setPageSize(nextSize);
                 setPage(1);
-              }}
-              languageCode={lang}
-              itemLabel={mt('sb_visits_item_label', 'بازدیدکننده', 'visitors')}
-              disabled={loading}
-            />
-          </Box>
+              },
+              itemLabel: mt('sb_visits_item_label', 'بازدیدکننده', 'visitors'),
+              disabled: loading,
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -832,51 +911,70 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                 {mt('sb_visits_ua_breakdown', 'تفکیک مرورگرها و User-Agentهای استفاده‌شده توسط این IP', 'Visits grouped by User-Agent for this IP')}
               </Typography>
-              <TableContainer>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>{mt('sb_visits_ua_col_browser', 'مرورگر', 'Browser')}</TableCell>
-                      <TableCell>{mt('sb_visits_ua_col_os', 'سیستم‌عامل / دستگاه', 'OS / Device')}</TableCell>
-                      <TableCell align="center">{mt('sb_visits_ua_col_visits', 'تعداد بازدید', 'Visits')}</TableCell>
-                      <TableCell align="center">{mt('sb_visits_ua_col_dwmy', 'روز / هفته / ماه / سال', 'D/W/M/Y')}</TableCell>
-                      <TableCell>User-Agent</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {detailData.userAgents.map((ua) => (
-                      <TableRow key={ua.userAgentID}>
-                        <TableCell sx={{ fontWeight: 600 }}>
-                          {ua.browser} {ua.browserVersion || ''}
-                        </TableCell>
-                        <TableCell>
-                          {[ua.os, ua.deviceType, ua.clientPlatform].filter(Boolean).join(' · ')}
-                        </TableCell>
-                        <TableCell align="center">
-                          <Chip size="small" color="primary" label={ua.visitCount} />
-                        </TableCell>
-                        <TableCell align="center" sx={{ fontFamily: MONO_FONT }}>
-                          {`${ua.dailyVisits}/${ua.weeklyVisits}/${ua.monthlyVisits}/${ua.yearlyVisits}`}
-                        </TableCell>
-                        <TableCell
-                          sx={{
-                            fontFamily: MONO_FONT,
-                            fontSize: '0.72rem',
-                            maxWidth: 260,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            direction: 'ltr',
-                          }}
-                          title={ua.userAgentString || ''}
-                        >
-                          {ua.userAgentString || '—'}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+              <SayyehBanDataGrid
+                rows={detailData.userAgents}
+                getRowKey={(ua) => ua.userAgentID}
+                enableExcelExport={false}
+                mobileMode="cards"
+                mobileBreakpoint="sm"
+                languageCode={lang}
+                columns={[
+                  {
+                    key: 'browser',
+                    header: mt('sb_visits_ua_col_browser', 'مرورگر', 'Browser'),
+                    render: (ua) => (
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {ua.browser} {ua.browserVersion || ''}
+                      </Typography>
+                    ),
+                  },
+                  {
+                    key: 'os',
+                    header: mt('sb_visits_ua_col_os', 'سیستم‌عامل / دستگاه', 'OS / Device'),
+                    render: (ua) =>
+                      [ua.os, ua.deviceType, ua.clientPlatform].filter(Boolean).join(' · '),
+                  },
+                  {
+                    key: 'visitCount',
+                    header: mt('sb_visits_ua_col_visits', 'تعداد بازدید', 'Visits'),
+                    align: 'center',
+                    render: (ua) => <Chip size="small" color="primary" label={ua.visitCount} />,
+                  },
+                  {
+                    key: 'dwmy',
+                    header: mt('sb_visits_ua_col_dwmy', 'روز / هفته / ماه / سال', 'D/W/M/Y'),
+                    align: 'center',
+                    render: (ua) => (
+                      <Typography variant="caption" sx={{ fontFamily: MONO_FONT }}>
+                        {`${ua.dailyVisits}/${ua.weeklyVisits}/${ua.monthlyVisits}/${ua.yearlyVisits}`}
+                      </Typography>
+                    ),
+                  },
+                  {
+                    key: 'userAgentString',
+                    header: 'User-Agent',
+                    render: (ua) => (
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontFamily: MONO_FONT,
+                          fontSize: '0.72rem',
+                          maxWidth: { xs: '100%', sm: 260 },
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: { xs: 'normal', sm: 'nowrap' },
+                          wordBreak: 'break-all',
+                          direction: 'ltr',
+                          display: 'block',
+                        }}
+                        title={ua.userAgentString || ''}
+                      >
+                        {ua.userAgentString || '—'}
+                      </Typography>
+                    ),
+                  },
+                ]}
+              />
 
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                 {mt('sb_visits_recent_events', 'تاریخچه آخرین بازدیدها', 'Recent Visit Events')}
