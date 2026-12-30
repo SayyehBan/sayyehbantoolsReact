@@ -109,6 +109,7 @@ export {
   type SiteVisitStatsWidgetProps,
   type SiteVisitContentStatItem,
   type SiteVisitContentStatsSection,
+  type CurrentVisitorProfile,
 } from './SiteVisitStatsWidget';
 
 export {

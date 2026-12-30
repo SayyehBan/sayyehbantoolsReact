@@ -362,7 +362,13 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_visits_yesterday_ips": "آی پی دیروز",
     "sb_visits_weekly_visits": "بازدید هفتگی",
     "sb_visits_guest_user": "کاربر مهمان",
-    "sb_visits_admin_panel_btn": "پنل مدیر"
+    "sb_visits_admin_panel_btn": "پنل مدیر",
+    "sb_visits_my_info_section": "مشخصات کاربر واردشده (فقط خود شما)",
+    "sb_visits_my_username": "نام کاربر",
+    "sb_visits_my_ip": "آدرس IP شما",
+    "sb_visits_my_browser": "مرورگر / دستگاه شما",
+    "sb_visits_my_ua": "User-Agent شما",
+    "sb_visits_login_for_ip": "برای مشاهده IP و مرورگر شخصی خود، وارد حساب کاربری شوید."
   },
   "en": {
     "sb_pagination_item_label": "items",
@@ -725,7 +731,13 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_visits_yesterday_ips": "Yesterday's IPs",
     "sb_visits_weekly_visits": "Weekly Visits",
     "sb_visits_guest_user": "Guest",
-    "sb_visits_admin_panel_btn": "Admin"
+    "sb_visits_admin_panel_btn": "Admin",
+    "sb_visits_my_info_section": "Signed-in Visitor (You Only)",
+    "sb_visits_my_username": "Username",
+    "sb_visits_my_ip": "Your IP Address",
+    "sb_visits_my_browser": "Your Browser & OS",
+    "sb_visits_my_ua": "Your User-Agent",
+    "sb_visits_login_for_ip": "Sign in to view your personal IP and User-Agent."
   },
   "de": {
     "sb_pagination_item_label": "Artikel",
