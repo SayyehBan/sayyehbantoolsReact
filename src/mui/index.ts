@@ -212,6 +212,9 @@ export {
   SayyehBanSmartTextBox,
   sanitizeSmartInput,
   getSmartUnformattedValue,
+  isValidIpV4,
+  isValidIpV6,
+  isValidIpAddress,
   type SmartInputType,
   type SayyehBanSmartTextBoxProps,
 } from './SayyehBanSmartTextBox';

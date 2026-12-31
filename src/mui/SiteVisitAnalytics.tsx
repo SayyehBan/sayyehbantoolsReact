@@ -232,7 +232,7 @@ export const SiteVisitAnalytics: React.FC<SiteVisitAnalyticsProps> = ({
   userName,
   isAdmin = true,
   placement = 'sidebar',
-  allowSiteSelector = true,
+  allowSiteSelector = false,
   autoTrackVisit = true,
   showManualTrackButton = false,
   apiBaseUrl = '/ip/api/v1',

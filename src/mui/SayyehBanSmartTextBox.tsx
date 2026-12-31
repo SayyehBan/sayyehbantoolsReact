@@ -3,6 +3,7 @@ import { TextField, TextFieldProps } from '@mui/material';
 import { toEnglishDigits } from '../converters/stringExtensions';
 import { getJalaliMonthLength } from '../dateTime/shahanshahi';
 import { useMuiTranslator } from './muiI18n';
+import { MONO_FONT } from './theme';
 
 export type SmartInputType =
   | 'Normal'
@@ -11,7 +12,10 @@ export type SmartInputType =
   | 'Money'
   | 'Date'
   | 'Float'
-  | 'Percent';
+  | 'Percent'
+  | 'IP'
+  | 'IPv4'
+  | 'IPv6';
 
 export interface SayyehBanSmartTextBoxProps
   extends Omit<TextFieldProps, 'type' | 'inputProps'> {
@@ -19,6 +23,10 @@ export interface SayyehBanSmartTextBoxProps
   inputType?: SmartInputType;
   /** When inputType='Date', true validates Gregorian YYYY/MM/DD; false validates Jalali/Shamsi. */
   isGregorianDate?: boolean;
+  /** When inputType is 'IP' | 'IPv4' | 'IPv6', allows CIDR suffix such as /24 or /64 (default: false). */
+  allowCidr?: boolean;
+  /** Validate IPv4/IPv6 format on blur when inputType is 'IP' | 'IPv4' | 'IPv6' (default: true). */
+  validateIpOnBlur?: boolean;
   /** Optional watermark / fallback placeholder when placeholder is not explicitly set. */
   watermark?: string;
   /** Maximum character length (enforced on typing and paste). */
@@ -58,7 +66,89 @@ export function getSmartUnformattedValue(
   if (inputType === 'Float' || inputType === 'Percent') {
     return toEnglishDigits(str).replace(/٫/g, '.').trim();
   }
+  if (inputType === 'IP' || inputType === 'IPv4' || inputType === 'IPv6') {
+    return toEnglishDigits(str).trim();
+  }
   return str;
+}
+
+export function isValidIpV4(raw: string, allowCidr = false): boolean {
+  const clean = toEnglishDigits(raw).trim();
+  if (!clean) return false;
+  let ipPart = clean;
+  if (clean.includes('/')) {
+    if (!allowCidr) return false;
+    const slashParts = clean.split('/');
+    if (slashParts.length !== 2) return false;
+    const prefixStr = slashParts[1];
+    if (!/^\d{1,2}$/.test(prefixStr)) return false;
+    const prefix = Number(prefixStr);
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+    ipPart = slashParts[0];
+  }
+  const octets = ipPart.split('.');
+  if (octets.length !== 4) return false;
+  return octets.every((o) => /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(o));
+}
+
+export function isValidIpV6(raw: string, allowCidr = false): boolean {
+  const clean = toEnglishDigits(raw).trim();
+  if (!clean) return false;
+  let ipPart = clean;
+  if (clean.includes('/')) {
+    if (!allowCidr) return false;
+    const slashParts = clean.split('/');
+    if (slashParts.length !== 2) return false;
+    const prefixStr = slashParts[1];
+    if (!/^\d{1,3}$/.test(prefixStr)) return false;
+    const prefix = Number(prefixStr);
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > 128) return false;
+    ipPart = slashParts[0];
+  }
+  if (!ipPart || !ipPart.includes(':')) return false;
+  if (ipPart.includes(':::')) return false;
+
+  const doubleColonParts = ipPart.split('::');
+  if (doubleColonParts.length > 2) return false;
+
+  const hasCompression = doubleColonParts.length === 2;
+  const parseSide = (side: string, allowTrailingV4: boolean): number | null => {
+    if (!side) return 0;
+    const segs = side.split(':');
+    let groupCount = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (!seg) return null;
+      if (allowTrailingV4 && i === segs.length - 1 && seg.includes('.')) {
+        if (!isValidIpV4(seg, false)) return null;
+        groupCount += 2;
+      } else {
+        if (!/^[0-9a-fA-F]{1,4}$/.test(seg)) return null;
+        groupCount += 1;
+      }
+    }
+    return groupCount;
+  };
+
+  if (hasCompression) {
+    const leftCount = parseSide(doubleColonParts[0], false);
+    const rightCount = parseSide(doubleColonParts[1], true);
+    if (leftCount === null || rightCount === null) return false;
+    return leftCount + rightCount <= 7;
+  }
+
+  const totalCount = parseSide(ipPart, true);
+  return totalCount === 8;
+}
+
+export function isValidIpAddress(
+  raw: string,
+  mode: 'IP' | 'IPv4' | 'IPv6' = 'IP',
+  allowCidr = false
+): boolean {
+  if (mode === 'IPv4') return isValidIpV4(raw, allowCidr);
+  if (mode === 'IPv6') return isValidIpV6(raw, allowCidr);
+  return isValidIpV4(raw, allowCidr) || isValidIpV6(raw, allowCidr);
 }
 
 function formatMoneyDigits(digits: string, isNeg: boolean): string {
@@ -83,10 +173,11 @@ function formatDateDigits(raw: string): string {
 export function sanitizeSmartInput(
   raw: string,
   inputType: SmartInputType,
-  options?: { allowNegative?: boolean; maxLength?: number; max?: number }
+  options?: { allowNegative?: boolean; maxLength?: number; max?: number; allowCidr?: boolean }
 ): string {
   const str = raw ?? '';
   const allowNeg = Boolean(options?.allowNegative);
+  const allowCidr = Boolean(options?.allowCidr);
   const maxLen = options?.maxLength;
 
   let result = str;
@@ -145,6 +236,54 @@ export function sanitizeSmartInput(
       break;
     }
 
+    case 'IPv4': {
+      const ascii = toEnglishDigits(str).replace(/٫/g, '.');
+      const allowed = allowCidr ? /[^0-9./]/g : /[^0-9.]/g;
+      let cleaned = ascii.replace(allowed, '').replace(/\.{2,}/g, '.').replace(/^\.+/, '');
+      if (allowCidr) {
+        const slashIdx = cleaned.indexOf('/');
+        if (slashIdx !== -1) {
+          cleaned =
+            cleaned.slice(0, slashIdx + 1) +
+            cleaned.slice(slashIdx + 1).replace(/[^0-9]/g, '').slice(0, 2);
+        }
+      }
+      result = cleaned;
+      break;
+    }
+
+    case 'IPv6': {
+      const ascii = toEnglishDigits(str).replace(/٫/g, '.');
+      const allowed = allowCidr ? /[^0-9a-fA-F:./]/g : /[^0-9a-fA-F:.]/g;
+      let cleaned = ascii.replace(allowed, '').replace(/:{3,}/g, '::').replace(/\.{2,}/g, '.');
+      if (allowCidr) {
+        const slashIdx = cleaned.indexOf('/');
+        if (slashIdx !== -1) {
+          cleaned =
+            cleaned.slice(0, slashIdx + 1) +
+            cleaned.slice(slashIdx + 1).replace(/[^0-9]/g, '').slice(0, 3);
+        }
+      }
+      result = cleaned;
+      break;
+    }
+
+    case 'IP': {
+      const ascii = toEnglishDigits(str).replace(/٫/g, '.');
+      const allowed = allowCidr ? /[^0-9a-fA-F.:/]/g : /[^0-9a-fA-F.:]/g;
+      let cleaned = ascii.replace(allowed, '').replace(/:{3,}/g, '::').replace(/\.{2,}/g, '.');
+      if (allowCidr) {
+        const slashIdx = cleaned.indexOf('/');
+        if (slashIdx !== -1) {
+          cleaned =
+            cleaned.slice(0, slashIdx + 1) +
+            cleaned.slice(slashIdx + 1).replace(/[^0-9]/g, '').slice(0, 3);
+        }
+      }
+      result = cleaned;
+      break;
+    }
+
     case 'Normal':
     default: {
       result = str;
@@ -181,6 +320,8 @@ function isValidCalendarDate(year: number, month: number, day: number, isGregori
 export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
   inputType = 'Normal',
   isGregorianDate = false,
+  allowCidr = false,
+  validateIpOnBlur = true,
   watermark,
   placeholder,
   maxLength,
@@ -213,6 +354,7 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
       allowNegative,
       maxLength,
       max,
+      allowCidr,
     })
   );
 
@@ -230,7 +372,11 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
         ? maxLength
         : inputType === 'Percent'
           ? 6
-          : undefined;
+          : inputType === 'IPv4'
+            ? allowCidr ? 18 : 15
+            : inputType === 'IPv6' || inputType === 'IP'
+              ? allowCidr ? 49 : 45
+              : undefined;
 
   const defaultWatermark = (() => {
     if (placeholder) return placeholder;
@@ -250,17 +396,31 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
         return isGregorianDate
           ? mt('sb_smart_input_date_gregorian_hint', 'YYYY/MM/DD', 'YYYY/MM/DD')
           : mt('sb_smart_input_date_jalali_hint', 'مثال: 1403/01/01', 'e.g. 1403/01/01');
+      case 'IPv4':
+        return allowCidr
+          ? mt('sb_smart_input_ipv4_cidr_hint', 'مثال: 192.168.1.0/24', 'e.g. 192.168.1.0/24')
+          : mt('sb_smart_input_ipv4_hint', 'مثال: 192.168.1.1', 'e.g. 192.168.1.1');
+      case 'IPv6':
+        return allowCidr
+          ? mt('sb_smart_input_ipv6_cidr_hint', 'مثال: 2001:db8::/32', 'e.g. 2001:db8::/32')
+          : mt('sb_smart_input_ipv6_hint', 'مثال: 2001:db8::1', 'e.g. 2001:db8::1');
+      case 'IP':
+        return allowCidr
+          ? mt('sb_smart_input_ip_cidr_hint', '192.168.1.0/24 یا 2001:db8::/32', '192.168.1.0/24 or 2001:db8::/32')
+          : mt('sb_smart_input_ip_hint', 'IPv4 یا IPv6', 'IPv4 or IPv6');
       default:
         return undefined;
     }
   })();
 
+  const isIpInput = inputType === 'IP' || inputType === 'IPv4' || inputType === 'IPv6';
   const isNumericDirection =
     inputType === 'Numeric' ||
     inputType === 'Money' ||
     inputType === 'Float' ||
     inputType === 'Percent' ||
-    inputType === 'Date';
+    inputType === 'Date' ||
+    isIpInput;
 
   const emitSanitized = useCallback(
     (nextFormatted: string, syntheticEvent: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -287,6 +447,7 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
       allowNegative,
       maxLength: effectiveMaxLength,
       max,
+      allowCidr,
     });
     emitSanitized(sanitized, e);
   };
@@ -356,6 +517,27 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
         }
         break;
       }
+      case 'IPv4': {
+        const isSlash = allowCidr && ch === '/';
+        if (!/^\d$/.test(asciiCh) && ch !== '.' && ch !== '٫' && !isSlash) {
+          e.preventDefault();
+        }
+        break;
+      }
+      case 'IPv6': {
+        const isSlash = allowCidr && ch === '/';
+        if (!/^[0-9a-fA-F]$/.test(asciiCh) && ch !== ':' && ch !== '.' && ch !== '٫' && !isSlash) {
+          e.preventDefault();
+        }
+        break;
+      }
+      case 'IP': {
+        const isSlash = allowCidr && ch === '/';
+        if (!/^[0-9a-fA-F]$/.test(asciiCh) && ch !== '.' && ch !== '٫' && ch !== ':' && !isSlash) {
+          e.preventDefault();
+        }
+        break;
+      }
       default:
         break;
     }
@@ -372,6 +554,7 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
       allowNegative,
       maxLength: effectiveMaxLength,
       max,
+      allowCidr,
     });
 
     if (!isControlled) {
@@ -450,6 +633,36 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
 
     if (
       !nextErr &&
+      isIpInput &&
+      validateIpOnBlur &&
+      val.trim().length > 0
+    ) {
+      const validIp = isValidIpAddress(val, inputType as 'IP' | 'IPv4' | 'IPv6', allowCidr);
+      if (!validIp) {
+        if (inputType === 'IPv4') {
+          nextErr = mt(
+            'sb_smart_input_invalid_ipv4',
+            'فرمت آدرس IPv4 معتبر نیست (مثال: 192.168.1.1).',
+            'Invalid IPv4 address format (e.g. 192.168.1.1).'
+          );
+        } else if (inputType === 'IPv6') {
+          nextErr = mt(
+            'sb_smart_input_invalid_ipv6',
+            'فرمت آدرس IPv6 معتبر نیست (مثال: 2001:db8::1).',
+            'Invalid IPv6 address format (e.g. 2001:db8::1).'
+          );
+        } else {
+          nextErr = mt(
+            'sb_smart_input_invalid_ip',
+            'فرمت آدرس IPv4 یا IPv6 معتبر نیست.',
+            'Invalid IPv4 or IPv6 address format.'
+          );
+        }
+      }
+    }
+
+    if (
+      !nextErr &&
       (inputType === 'Numeric' ||
         inputType === 'Money' ||
         inputType === 'Float' ||
@@ -513,6 +726,7 @@ export const SayyehBanSmartTextBox: React.FC<SayyehBanSmartTextBoxProps> = ({
           dir: isNumericDirection ? 'ltr' : isRtl ? 'rtl' : 'ltr',
           style: {
             textAlign: isNumericDirection ? 'left' : isRtl ? 'right' : 'left',
+            ...(isIpInput ? { fontFamily: MONO_FONT } : {}),
             ...(existingSlotHtmlInput?.style || {}),
           },
         },

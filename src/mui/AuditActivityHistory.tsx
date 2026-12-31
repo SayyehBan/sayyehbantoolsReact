@@ -59,6 +59,7 @@ import {
 import { MONO_FONT } from './theme';
 import { SayyehBanPagination } from './SayyehBanPagination';
 import { SayyehBanSelect } from './SayyehBanSelect';
+import { SayyehBanSmartTextBox } from './SayyehBanSmartTextBox';
 import { renderCountryFlagBadge, requestIpApi } from './ipApiClient';
 import { useMuiTranslator } from './muiI18n';
 import { errorMessage, successMessage } from '../utilities/messages';
@@ -397,16 +398,18 @@ export const AuditActivityHistory: React.FC<AuditActivityHistoryProps> = ({
               />
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <TextField
+              <SayyehBanSmartTextBox
                 fullWidth
+                inputType="IP"
+                validateIpOnBlur={false}
                 size="small"
+                languageCode={lang}
                 label={mt('sb_audit_filter_ip', 'فیلتر IP دقیق', 'Filter IP')}
                 value={ipFilter}
                 onChange={(e) => {
                   setIpFilter(e.target.value);
                   setPage(1);
                 }}
-                sx={{ direction: 'ltr' }}
               />
             </Grid>
             <Grid size={{ xs: 6, md: 2.5 }}>

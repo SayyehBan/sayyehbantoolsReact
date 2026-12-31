@@ -368,7 +368,16 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_visits_my_ip": "آدرس IP شما",
     "sb_visits_my_browser": "مرورگر / دستگاه شما",
     "sb_visits_my_ua": "User-Agent شما",
-    "sb_visits_login_for_ip": "برای مشاهده IP و مرورگر شخصی خود، وارد حساب کاربری شوید."
+    "sb_visits_login_for_ip": "برای مشاهده IP و مرورگر شخصی خود، وارد حساب کاربری شوید.",
+    "sb_smart_input_ip_hint": "IPv4 یا IPv6",
+    "sb_smart_input_ipv4_hint": "مثال: 192.168.1.1",
+    "sb_smart_input_ipv6_hint": "مثال: 2001:db8::1",
+    "sb_smart_input_ip_cidr_hint": "192.168.1.0/24 یا 2001:db8::/32",
+    "sb_smart_input_ipv4_cidr_hint": "مثال: 192.168.1.0/24",
+    "sb_smart_input_ipv6_cidr_hint": "مثال: 2001:db8::/32",
+    "sb_smart_input_invalid_ip": "فرمت آدرس IPv4 یا IPv6 معتبر نیست.",
+    "sb_smart_input_invalid_ipv4": "فرمت آدرس IPv4 معتبر نیست (مثال: 192.168.1.1).",
+    "sb_smart_input_invalid_ipv6": "فرمت آدرس IPv6 معتبر نیست (مثال: 2001:db8::1)."
   },
   "en": {
     "sb_pagination_item_label": "items",
@@ -737,7 +746,16 @@ export const BUILTIN_MUI_TRANSLATIONS: Record<string, Record<string, string>> = 
     "sb_visits_my_ip": "Your IP Address",
     "sb_visits_my_browser": "Your Browser & OS",
     "sb_visits_my_ua": "Your User-Agent",
-    "sb_visits_login_for_ip": "Sign in to view your personal IP and User-Agent."
+    "sb_visits_login_for_ip": "Sign in to view your personal IP and User-Agent.",
+    "sb_smart_input_ip_hint": "IPv4 or IPv6",
+    "sb_smart_input_ipv4_hint": "e.g. 192.168.1.1",
+    "sb_smart_input_ipv6_hint": "e.g. 2001:db8::1",
+    "sb_smart_input_ip_cidr_hint": "192.168.1.0/24 or 2001:db8::/32",
+    "sb_smart_input_ipv4_cidr_hint": "e.g. 192.168.1.0/24",
+    "sb_smart_input_ipv6_cidr_hint": "e.g. 2001:db8::/32",
+    "sb_smart_input_invalid_ip": "Invalid IPv4 or IPv6 address format.",
+    "sb_smart_input_invalid_ipv4": "Invalid IPv4 address format (e.g. 192.168.1.1).",
+    "sb_smart_input_invalid_ipv6": "Invalid IPv6 address format (e.g. 2001:db8::1)."
   },
   "de": {
     "sb_pagination_item_label": "Artikel",

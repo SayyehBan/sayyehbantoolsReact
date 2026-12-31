@@ -46,6 +46,7 @@ import { formatDateTime } from '../dateTime/localeDateTime';
 import { MONO_FONT } from './theme';
 import { SayyehBanPagination } from './SayyehBanPagination';
 import { SayyehBanSelect } from './SayyehBanSelect';
+import { SayyehBanSmartTextBox } from './SayyehBanSmartTextBox';
 import { LanguageFlag } from './LanguageFlag';
 import {
   IpServiceApiConfig,
@@ -672,12 +673,14 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
             spacing={1.5}
             sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}
           >
-            <TextField
+            <SayyehBanSmartTextBox
+              inputType="IP"
               size="small"
+              languageCode={lang}
               label={mt('sb_sanctions_test_ip_label', 'تست دسترسی IP (مثلاً 8.8.8.8)', 'Test IP Access')}
               value={testIp}
               onChange={(e) => setTestIp(e.target.value)}
-              sx={{ minWidth: 240, direction: 'ltr' }}
+              sx={{ minWidth: 240 }}
             />
             <Button
               variant="outlined"
@@ -1223,35 +1226,38 @@ export const CountryIpSanctionsManager: React.FC<CountryIpSanctionsManagerProps>
               )}
 
               {ruleForm.ruleType === 'IP' && (
-                <TextField
+                <SayyehBanSmartTextBox
                   required
+                  inputType="IP"
                   size="small"
-                  label="IPv4"
+                  languageCode={lang}
+                  label="IPv4 / IPv6"
                   value={ruleForm.ipAddress}
                   onChange={(e) => setRuleForm((p) => ({ ...p, ipAddress: e.target.value }))}
-                  sx={{ direction: 'ltr' }}
                 />
               )}
 
               {ruleForm.ruleType === 'Range' && (
                 <Stack direction="row" spacing={1.5}>
-                  <TextField
+                  <SayyehBanSmartTextBox
                     required
                     fullWidth
+                    inputType="IP"
                     size="small"
+                    languageCode={lang}
                     label="Start IP"
                     value={ruleForm.startIP}
                     onChange={(e) => setRuleForm((p) => ({ ...p, startIP: e.target.value }))}
-                    sx={{ direction: 'ltr' }}
                   />
-                  <TextField
+                  <SayyehBanSmartTextBox
                     required
                     fullWidth
+                    inputType="IP"
                     size="small"
+                    languageCode={lang}
                     label="End IP"
                     value={ruleForm.endIP}
                     onChange={(e) => setRuleForm((p) => ({ ...p, endIP: e.target.value }))}
-                    sx={{ direction: 'ltr' }}
                   />
                 </Stack>
               )}

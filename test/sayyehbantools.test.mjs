@@ -77,6 +77,9 @@ import {
 import {
   sanitizeSmartInput,
   getSmartUnformattedValue,
+  isValidIpV4,
+  isValidIpV6,
+  isValidIpAddress,
 } from '../dist/mui/index.mjs';
 
 describe('Languages & String Extensions', () => {
@@ -583,6 +586,24 @@ describe('CommonControls: SmartTextBox Sanitization & Displayed-Rows Excel Expor
     assert.equal(sanitizeSmartInput('12.34.56abc', 'Float'), '12.3456');
     assert.equal(sanitizeSmartInput('99.5abc', 'Percent', { max: 100 }), '99.5');
     assert.equal(sanitizeSmartInput('14030101xyz', 'Date'), '1403/01/01');
+
+    // IPv4 / IPv6 / IP / CIDR sanitization and validation
+    assert.equal(sanitizeSmartInput('۱۹۲.۱۶۸..۱.۱۰xyz', 'IPv4'), '192.168.1.10');
+    assert.equal(sanitizeSmartInput('192.168.1.0/24abc', 'IPv4', { allowCidr: true }), '192.168.1.0/24');
+    assert.equal(sanitizeSmartInput('2a00:8c40:::f0fe::1 zz', 'IPv6'), '2a00:8c40::f0fe::1');
+    assert.equal(sanitizeSmartInput('2001:db8::/32!', 'IP', { allowCidr: true }), '2001:db8::/32');
+
+    assert.equal(isValidIpV4('192.168.1.1'), true);
+    assert.equal(isValidIpV4('999.168.1.1'), false);
+    assert.equal(isValidIpV4('192.168.1.0/24', true), true);
+    assert.equal(isValidIpV4('192.168.1.0/33', true), false);
+    assert.equal(isValidIpV6('2a00:8c40:f0fe:c4b6::3ace:c4b6'), true);
+    assert.equal(isValidIpV6('::ffff:192.168.1.1'), true);
+    assert.equal(isValidIpV6('2001:db8::/32', true), true);
+    assert.equal(isValidIpV6('2001:db8:::/32', true), false);
+    assert.equal(isValidIpAddress('8.8.8.8', 'IP'), true);
+    assert.equal(isValidIpAddress('2001:4860:4860::8888', 'IP'), true);
+    assert.equal(isValidIpAddress('not-an-ip', 'IP'), false);
   });
 
   it('builds valid SpreadsheetML Excel XML containing only visible columns and displayed rows', () => {

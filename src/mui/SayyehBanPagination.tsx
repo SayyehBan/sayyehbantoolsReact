@@ -494,7 +494,7 @@ export const SayyehBanPagination: React.FC<SayyehBanPaginationProps> = ({
           </ButtonBase>
         </Stack>
 
-        {!hideJumpToPage && totalPages > 1 && (
+        {!hideJumpToPage && (
           <Tooltip
             open={Boolean(jumpError)}
             title={jumpError || ''}
